@@ -1,0 +1,164 @@
+# WorkTrace design
+
+Local Windows time tracker that bills parallel threads of work. It records which windows, sessions and
+documents exist and which one has focus, lets the user add off-computer time by hand, learns the mapping to
+billing topics from the user's labels, and reports hours per client / project / task. Nothing leaves the machine.
+
+```
+Collectors -> ISignalNormalizer (privacy gate) -> ISpanTracker -> ITrackingStore (SQLite)
+                                                                        |
+        labels -> rules -> ML.NET model -> context propagation   (IClassificationPipeline: signal -> topic)
+                                                                        |
+                         IAllocationEngine (pure function, computed at report time)
+                                                                        |
+                 Blazor dashboard on 127.0.0.1  +  CSV/XLSX export  +  tray icon
+```
+
+The contracts are in `src/WorkTrace.Core/Model` and `src/WorkTrace.Core/Abstractions`; their doc comments are
+part of this specification. The storage contract is `src/WorkTrace.Data/Schema/001_initial.sql`.
+
+## 1. Signals
+
+| Source | Content | Notes |
+|---|---|---|
+| Window | process, title | least specific; a browser's Window signal never carries the page title |
+| BrowserTab | tab title, domain of the active tab | Unknown until the domain is allow-listed or the user triages it |
+| TerminalTab | tab title | Windows Terminal tabs, console windows |
+| Rdp | target host | from the mstsc title, command line, .rdp file, TCP endpoint |
+| Ssh | user@host, saved session | PuTTY windows, ssh.exe processes |
+| OfficeDoc | full document path | Excel, Word, PowerPoint |
+| ExplorerPath | folder path incl. UNC | Explorer windows and tabs |
+| Vpn, SmbShare | adapter / share | context only: evidence for classification, never accrue time |
+
+## 2. Privacy (hard requirements)
+
+1. The application makes no outbound network connection. The dashboard listens on 127.0.0.1 only, requires the
+   token handed out by the tray icon, and validates the Host header.
+2. Private browsing windows and anything matching a MarkPrivate rule are never stored: only the per-source
+   `(private)` placeholder accrues duration.
+3. Hybrid default when no gate rule matches: Window and BrowserTab signals are `Unknown`; all other sources are
+   `Business`. Unknown signals stay local, wait for triage, are not used for training and are not exported.
+   Starter rules (`BuiltinRules`) mark common work processes as Business and common personal domains as Private.
+4. Marking a signal private scrubs it retroactively (durations survive, content does not). Untriaged Unknown
+   signals lose their content after `UnknownRetentionDays`.
+5. Command lines are never stored. Collectors pass every command line through `SecretRedactor.RedactCommandLine`
+   first; the normalizer keeps only parsed host / user / session and drops the rest.
+6. Only attribute keys in `AttrKeys.Persistable` are persisted.
+7. No code logs titles, URLs, paths, hosts or command lines, at any log level.
+
+## 3. Tracking (ISpanTracker)
+
+- A signal is focused when `WindowHandle != 0`, `WindowHandle == Snapshot.ForegroundWindow` and `IsActiveInWindow`.
+- Present spans exist for every signal in the snapshot. Focused spans exist only while the state is Active or
+  Idle. In the Paused state the tracker stops all spans and starts none.
+- Several signals with the same identity in one snapshot share one span per kind; focused if any of them is.
+- A span starts at the AtUtc of the snapshot that first shows it and stops at the AtUtc of the first snapshot
+  that no longer does, so consecutive spans tile without holes.
+- Discontinuity: when the time since the previous snapshot exceeds `MaxSnapshotGapSeconds`, or time went
+  backwards, all open spans stop at the previous snapshot's time, `Discontinuity` is set, and the current
+  snapshot starts new spans at its own time.
+- A tracked signal whose display name, privacy or attributes changed is reported in `AttributeUpdates`.
+
+## 4. Allocation (IAllocationEngine)
+
+Definitions, evaluated per elementary interval (a maximal interval in which nothing changes):
+
+- **Thread**: Topic(id), Unassigned, Private or Ignored.
+- **Resolution** of a signal at time t: the scoped assignment covering t, else the unscoped one, else Unassigned.
+- **Computer foreground** `C`: exists only in state Active. Among signals with a Focused span covering t, ordered
+  by `SignalSpecificity` descending, the first whose resolution is not Unassigned decides the thread; if all are
+  Unassigned the thread is Unassigned; without any focused signal there is no `C`. Context-only sources are skipped.
+- **Touch**: a Focused span of at least `MinTouchSeconds`, attributed to the thread the signal resolves to.
+- **Background** `B` (state Active only): every Topic thread other than the foreground that has a Present span
+  covering t and whose latest touch ended at most its decay (`Topic.DecayMinutes ?? Settings.DecayMinutes`) before t.
+  Only Topic threads can be background.
+- **Pins**: a pinned topic counts as background in states Active and Idle. An open pin ends at
+  `min(Now, Start + PinMaxMinutes)` (no cap when `PinMaxMinutes` is 0).
+- **Manual** `M`: topics of manual entries with a topic covering t. An open entry ends at
+  `min(Now, Start + ManualTimerMaxHours)`. Manual entries apply in every state, also when the tracker was not running.
+
+Who is active:
+
+| Situation | Foreground set F | Background set B' |
+|---|---|---|
+| M not empty | M (IsManual, IsForeground) | `C` if it exists and is not in M (state Active), plus B (Active), plus pins (Active, Idle), minus M |
+| M empty, Active | `C` if it exists | B plus pins, minus F |
+| M empty, Idle | none | pins |
+| M empty, Locked or Suspended | none | none (gap candidate) |
+| Paused, or no session-state row | none | none (not a gap) |
+
+Shares, with f = |F| and b = |B'|:
+
+| Mode | F threads | B' threads |
+|---|---|---|
+| Weighted | `1/f` when b = 0, else `w/f` | `(1-w)/b` |
+| Equal | `1/(f+b)` | `1/(f+b)` |
+| Full | 1 | 1 |
+| ForegroundOnly | `1/f` | 0 |
+
+- With F empty and b > 0: Weighted and Equal give `1/b`, Full gives 1, ForegroundOnly gives 0.
+- `w` is `Settings.ForegroundWeight`.
+- Private foreground: by default a Private or Ignored foreground keeps its weighted share (unbilled). When
+  `PrivateForegroundReleasesShare` is set, every F thread is Private or Ignored and b > 0, F gets 0 and each B'
+  thread gets `1/b`. An Unassigned foreground always keeps its share (it is pending triage).
+- Invariants: in every interval with at least one active thread the Weighted shares sum to 1 and the Equal shares
+  sum to 1; ForegroundOnly shares sum to 1 when F is not empty, else 0. Nothing accrues in Locked, Suspended or
+  Paused time without a manual entry.
+- Output is clipped to [FromUtc, ToUtc). Adjacent slices of one thread with identical flags and shares are merged.
+
+Gaps: maximal periods in state Idle, Locked or Suspended in which nothing accrued and no manual entry (including
+break entries, `TopicId == null`) applies, at least `MinGapMinutes` long. Adjacent periods merge; the reason is
+the state covering most of the gap.
+
+Overlaps: for each manual entry, every period of at least 60 s in state Active where a computer foreground exists
+that is not one of the manual topics.
+
+Summary (IAllocationSummarizer): totals per thread per local day; slices are split at local midnight.
+`Duration` is the sum of `DurationFor(mode)`, `ForegroundDuration` the sum of `Length * ForegroundOnlyShare`,
+`ManualDuration` the manual part of `Duration`. Rounding applies to `Duration` per thread per day (round up to the
+step, or to the nearest step with midpoints away from zero; zero stays zero).
+
+## 5. Classification and learning
+
+Resolution order per signal (IClassificationPipeline):
+
+1. Privacy Private or Ignored -> the same disposition.
+2. Unscoped label -> topic (method Label). Scoped labels add scoped assignments.
+3. First matching enabled AssignTopic rule -> topic (method Rule).
+4. Model, only for signals with Privacy Business: confidence >= `ModelAutoThreshold` assigns (method Model);
+   between `ModelSuggestThreshold` and auto creates an AssignSignal suggestion.
+5. Otherwise Unassigned.
+
+Background learning, after labels change and once a day:
+
+- **Training**: examples are signals with a label, an accepted suggestion or a rule hit; Business signals only.
+  Text features are word and character n-grams of the tokens plus context tokens. Skipped below two topics or
+  below `ModelMinExamplesPerTopic` per topic.
+- **Rule mining**: a key (host, domain, path prefix, share, session, token) that matches at least
+  `RuleMiningMinSupport` confirmed signals with purity >= `RuleMiningMinPurity` becomes a NewRule suggestion.
+- **Grouping**: unassigned signals sharing a strong key, most focused time first.
+- **Propagation**: an unassigned signal that consistently co-occurs with one topic gets a suggestion, never an
+  automatic assignment.
+- Context tokens: per signal, the context signals (VPN, share) most often present with it, e.g. `vpn:acme-vpn`.
+
+Suggestion dedup keys: `assign:{signalId}:{topicId}`, `rule:{action}:{source}:{field}:{match}:{pattern}:{topicId}`,
+`group:{field}:{value}`.
+
+## 6. Manual track
+
+- Manual timer: start/stop from the tray or the global hotkey with a quick-pick of recent topics, an optional
+  activity kind and a note. At most one timer runs.
+- Retro entry: topic, date, from-to or duration, activity, note; editable.
+- Gaps: on return the tray asks what the idle/locked time was; one click assigns it to a recent manual topic,
+  continues the last topic, or marks a break.
+- Forgotten timer: reminder after `ManualTimerReminderMinutes` of continuous computer activity; hard stop after
+  `ManualTimerMaxHours`.
+
+## 7. Conventions
+
+- Target framework net10.0 (net10.0-windows where Windows APIs are needed). Warnings are errors.
+- All stored and exchanged timestamps are UTC; local time only at the UI and in the summarizer.
+- UI text is Polish; code, comments and identifiers are English.
+- Each project registers its services with a public static `IServiceCollection` extension; collectors use the
+  `AddWorkTraceCapture*` naming so the Diag tool finds them.
+- Tests use xUnit. Tests that touch the live desktop carry `[Trait("Category", "Live")]`.

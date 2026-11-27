@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!--
+      Tray app without a console window. OutputType must stay Exe: with WinExe the SDK silently drops
+      _framework/blazor.web.js from the static web assets and the dashboard loses interactivity.
+      The apphost is switched to the GUI subsystem instead. VerifyBlazorScriptIsShipped guards the first half;
+      the subsystem is checked in the release verification.
+    -->
+    <OutputType>Exe</OutputType>
+    <_UseWindowsGraphicalUserInterface>true</_UseWindowsGraphicalUserInterface>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WinForms implicit usings collide with ASP.NET Core and our own model names (Label, Timer, Application). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WorkTrace.Core\WorkTrace.Core.csproj" />
+    <ProjectReference Include="..\WorkTrace.Data\WorkTrace.Data.csproj" />
+    <ProjectReference Include="..\WorkTrace.Capture.Windows\WorkTrace.Capture.Windows.csproj" />
+    <ProjectReference Include="..\WorkTrace.Learning\WorkTrace.Learning.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorkTrace.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+  </ItemGroup>
+
+  <Target Name="VerifyBlazorScriptIsShipped" AfterTargets="Build">
+    <PropertyGroup>
+      <_EndpointsManifestPath>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(OutDir)$(AssemblyName).staticwebassets.endpoints.json'))</_EndpointsManifestPath>
+    </PropertyGroup>
+    <PropertyGroup Condition="Exists('$(_EndpointsManifestPath)')">
+      <_EndpointsManifest>$([System.IO.File]::ReadAllText('$(_EndpointsManifestPath)'))</_EndpointsManifest>
+    </PropertyGroup>
+    <Error
+      Condition="!Exists('$(_EndpointsManifestPath)') Or !$(_EndpointsManifest.Contains('_framework/blazor.web.js'))"
+      Text="_framework/blazor.web.js is missing from the static web assets ($(_EndpointsManifestPath)). The dashboard would not be interactive. Check OutputType and the apphost settings in this project file." />
+  </Target>
+
+</Project>

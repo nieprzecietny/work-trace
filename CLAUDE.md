@@ -1,0 +1,38 @@
+# WorkTrace
+
+Local Windows time tracker with billing of parallel work threads. Design and behaviour rules: `docs/design.md`.
+Contracts: `src/WorkTrace.Core/Model`, `src/WorkTrace.Core/Abstractions`, `src/WorkTrace.Data/Schema/001_initial.sql`.
+
+## Commands
+
+```
+dotnet build WorkTrace.sln -v q --nologo
+dotnet test WorkTrace.sln --nologo --filter "Category!=Live"
+dotnet run --project src/WorkTrace.Diag -- [--only <collector>] [--fixture <MARKER>]
+```
+
+Warnings are errors. The build must stay at zero warnings.
+
+## Privacy rules for anyone developing here (people and agents)
+
+This machine is the user's real workstation. Their window titles, URLs, hosts, paths and command lines are private.
+
+- Never print, log, dump or read back real desktop content. No `Get-Process` with window titles, no listing of
+  browser tabs, no reading the application's real database.
+- Tests run on synthetic data only (invented clients such as "acme", "globex"; invented hosts and paths).
+- Live checks print counts, process names and attribute keys only. `WorkTrace.Diag` already does this; keep it so.
+- To verify a collector end to end, open your own fixture window whose title contains the marker `WTFIXTURE`
+  (for example Notepad on a temp file named `WTFIXTURE-<something>.txt`) and run Diag with
+  `--fixture WTFIXTURE`: only signals containing the marker are printed in full. Close the fixture afterwards.
+  Do not steal focus more than necessary and never close or alter the user's own windows.
+- Dashboard checks run against the demo mode (`--demo`, synthetic data), never the real database.
+- Do not read files outside this repository.
+
+## Working rules
+
+- The contracts listed above are frozen. If one is wrong or missing something, stop and report it instead of
+  changing it; work around it locally only when the workaround stays inside your own files.
+- Stay inside the directories you were given. Do not add projects, and do not change another project's
+  package references.
+- Local commits only. Never push, never add a remote, never publish anything.
+- UI text is Polish; code, comments and identifiers are English.
