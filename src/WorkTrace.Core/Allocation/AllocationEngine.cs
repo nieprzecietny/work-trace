@@ -50,6 +50,7 @@ public sealed class AllocationEngine : IAllocationEngine
         }
 
         var items = new List<Item>(input.Spans.Count * 2 + input.SessionStates.Count + 16);
+        var focused = new List<Item>();
 
         void Add(Item item)
         {
@@ -110,12 +111,11 @@ public sealed class AllocationEngine : IAllocationEngine
             }
 
             var specificity = SignalSpecificity.Of(source);
-            var qualifiesAt = end - start >= minTouch ? start + minTouch : long.MaxValue;
             foreach (var piece in pieces)
             {
-                Add(new Item
+                focused.Add(new Item
                 {
-                    Kind = ItemKind.Focused,
+                    Kind = ItemKind.Winner,
                     Start = piece.Start,
                     End = piece.End,
                     Thread = piece.Thread,
@@ -123,20 +123,27 @@ public sealed class AllocationEngine : IAllocationEngine
                     Order = start,
                     SignalId = span.SignalId,
                 });
+            }
+        }
 
-                // A touch is known from its qualification instant and keeps the topic eligible as
-                // background until the piece's end plus the topic's decay.
-                if (piece.Thread.IsTopic && qualifiesAt != long.MaxValue)
+        // The focus winner is evaluated over all loaded data (lookback included) and regardless of session
+        // state. In Active it is the computer foreground; its topic periods are the touches.
+        foreach (var (start, end, thread) in FocusWinners(focused))
+        {
+            Add(new Item { Kind = ItemKind.Winner, Start = start, End = end, Thread = thread });
+
+            // A touch: a maximal winner period of at least MinTouchSeconds. The topic is touched from
+            // periodStart + MinTouchSeconds until periodEnd + decay.
+            if (thread.IsTopic && end - start >= minTouch)
+            {
+                var decay = decayByTopic.TryGetValue(thread.TopicId!.Value, out var own) ? own : globalDecay;
+                Add(new Item
                 {
-                    var decay = decayByTopic.TryGetValue(piece.Thread.TopicId!.Value, out var own) ? own : globalDecay;
-                    Add(new Item
-                    {
-                        Kind = ItemKind.Recent,
-                        Start = Math.Max(piece.Start, qualifiesAt),
-                        End = SaturatingAdd(piece.End, decay),
-                        Thread = piece.Thread,
-                    });
-                }
+                    Kind = ItemKind.Recent,
+                    Start = start + minTouch,
+                    End = SaturatingAdd(end, decay),
+                    Thread = thread,
+                });
             }
         }
 
@@ -166,12 +173,101 @@ public sealed class AllocationEngine : IAllocationEngine
         return items;
     }
 
+    /// <summary>
+    /// Maximal periods of a constant focus winner. Among the focused pieces covering an instant, the most
+    /// specific one whose resolution is not Unassigned decides; if every one is Unassigned the winner is
+    /// Unassigned; without any focused piece there is no winner.
+    /// </summary>
+    private static List<(long Start, long End, ThreadKey Thread)> FocusWinners(List<Item> pieces)
+    {
+        var periods = new List<(long Start, long End, ThreadKey Thread)>();
+        if (pieces.Count == 0)
+        {
+            return periods;
+        }
+
+        var points = new List<long>(pieces.Count * 2);
+        foreach (var piece in pieces)
+        {
+            points.Add(piece.Start);
+            points.Add(piece.End);
+        }
+
+        points.Sort();
+        pieces.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var active = new List<Item>();
+        var next = 0;
+        for (var i = 0; i < points.Count - 1; i++)
+        {
+            var t = points[i];
+            var end = points[i + 1];
+            if (end == t)
+            {
+                continue;
+            }
+
+            active.RemoveAll(p => p.End <= t);
+            while (next < pieces.Count && pieces[next].Start <= t)
+            {
+                active.Add(pieces[next++]);
+            }
+
+            if (active.Count == 0)
+            {
+                continue;
+            }
+
+            Item? best = null;
+            foreach (var piece in active)
+            {
+                if (piece.Thread.Bucket != AllocationBucket.Unassigned && IsBetterForeground(piece, best))
+                {
+                    best = piece;
+                }
+            }
+
+            var thread = best?.Thread ?? ThreadKey.Unassigned;
+            if (periods.Count > 0 && periods[^1].End == t && periods[^1].Thread == thread)
+            {
+                periods[^1] = (periods[^1].Start, end, thread);
+            }
+            else
+            {
+                periods.Add((t, end, thread));
+            }
+        }
+
+        return periods;
+    }
+
+    /// <summary>Higher specificity wins, then the more recently started focus, then the lower signal id.</summary>
+    private static bool IsBetterForeground(Item candidate, Item? best)
+    {
+        if (best is null)
+        {
+            return true;
+        }
+
+        if (candidate.Specificity != best.Specificity)
+        {
+            return candidate.Specificity > best.Specificity;
+        }
+
+        if (candidate.Order != best.Order)
+        {
+            return candidate.Order > best.Order;
+        }
+
+        return candidate.SignalId < best.SignalId;
+    }
+
     private static long SaturatingAdd(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
 
     private enum ItemKind
     {
         State,
-        Focused,
+        /// <summary>Main sweep: a focus-winner period. Winner pass: one focused piece.</summary>
+        Winner,
         Present,
         Recent,
         Pin,
@@ -186,7 +282,7 @@ public sealed class AllocationEngine : IAllocationEngine
         public ThreadKey Thread;
         public SessionState State;
         public int Specificity;
-        /// <summary>State: row id. Focused: span start (tie-break). Manual: entry id.</summary>
+        /// <summary>State: row id. Focused piece: span start (tie-break). Manual: entry id.</summary>
         public long Order;
         public long SignalId;
         public long? TopicId;
@@ -330,8 +426,7 @@ public sealed class AllocationEngine : IAllocationEngine
         {
             SessionState? state = null;
             Item? stateItem = null;
-            Item? best = null;
-            var anyFocused = false;
+            ThreadKey? winner = null;
             var anyManual = false;
             _manualTopics.Clear();
 
@@ -356,13 +451,8 @@ public sealed class AllocationEngine : IAllocationEngine
                         }
 
                         break;
-                    case ItemKind.Focused:
-                        anyFocused = true;
-                        if (item.Thread.Bucket != AllocationBucket.Unassigned && IsBetterForeground(item, best))
-                        {
-                            best = item;
-                        }
-
+                    case ItemKind.Winner:
+                        winner = item.Thread;
                         break;
                 }
             }
@@ -371,11 +461,7 @@ public sealed class AllocationEngine : IAllocationEngine
             var isActive = state == SessionState.Active;
             var isIdle = state == SessionState.Idle;
 
-            ThreadKey? computer = null;
-            if (isActive && anyFocused)
-            {
-                computer = best?.Thread ?? ThreadKey.Unassigned;
-            }
+            var computer = isActive ? winner : null;
 
             _manualTopics.Sort();
             _foreground.Clear();
@@ -454,27 +540,6 @@ public sealed class AllocationEngine : IAllocationEngine
             }
 
             _background.Add(thread);
-        }
-
-        /// <summary>Higher specificity wins, then the more recently started focus, then the lower signal id.</summary>
-        private static bool IsBetterForeground(Item candidate, Item? best)
-        {
-            if (best is null)
-            {
-                return true;
-            }
-
-            if (candidate.Specificity != best.Specificity)
-            {
-                return candidate.Specificity > best.Specificity;
-            }
-
-            if (candidate.Order != best.Order)
-            {
-                return candidate.Order > best.Order;
-            }
-
-            return candidate.SignalId < best.SignalId;
         }
 
         private void Emit(long start, long end, ThreadKey thread, bool isForeground, bool isManual, ThreadShares shares)

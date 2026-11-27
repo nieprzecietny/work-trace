@@ -80,23 +80,87 @@ public sealed class DecayTests
     }
 
     [Fact]
-    public void TouchQualificationInstant_IsAChangePoint()
+    public void ShadowedSignal_IsNeverTouched()
     {
-        // The Acme window is focused under a more specific Rdp session (Globex): Acme is touched, and becomes
-        // background once the focus has lasted MinTouchSeconds.
+        // One focused window yields a Window signal (Acme, e.g. a wrong mined rule) and a more specific Rdp
+        // signal (Globex). Only the focus winner touches: Acme never becomes background, even after the
+        // focus moves on while both signals stay present.
         var o = new Scenario()
             .Signal(1).Assign(1, Acme)
             .Signal(2, SignalSource.Rdp).Assign(2, Globex)
+            .Signal(3).Assign(3, Initech)
             .Active(0, 60)
-            .Focus(1, 0, 60)
-            .Focus(2, 0, 60)
+            .Present(1, 0, 60).FocusOnly(1, 0, 30)
+            .Present(2, 0, 60).FocusOnly(2, 0, 30)
+            .Focus(3, 30, 60)
             .Run(0, 60);
 
-        Assert.Equal(1.0, o.SliceAt(Sec(1), Globex)!.WeightedShare);
-        Assert.Null(o.SliceAt(Sec(1), Acme));
+        Assert.DoesNotContain(o.Slices, s => s.TopicId == Acme);
+        Assert.Equal(Globex, o.Fg(10).TopicId);
+        Assert.Equal(1.0, o.Fg(10).WeightedShare);
+        var background = Assert.Single(o.Slices, s => s.TopicId == Globex && !s.IsForeground);
+        Assert.Equal((At(30), At(45)), (background.StartUtc, background.EndUtc));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(1.4, false)]
+    public void ConsecutiveShortFocusesOfOneTopic_FormOneTouch(double seconds, bool touched)
+    {
+        // Two Acme windows focused back to back, then Globex: 2 s + 2 s reaches MinTouchSeconds (3 s),
+        // 1.4 s + 1.4 s does not.
+        var o = new Scenario()
+            .Signal(1).Assign(1, Acme)
+            .Signal(2).Assign(2, Acme)
+            .Signal(3).Assign(3, Globex)
+            .Active(0, 60)
+            .Present(1, 0, 60).FocusOnly(1, 0, Sec(seconds))
+            .Present(2, 0, 60).FocusOnly(2, Sec(seconds), Sec(2 * seconds))
+            .Focus(3, Sec(2 * seconds), 60)
+            .Run(0, 60);
+
+        var background = o.Slices.Where(s => s.TopicId == Acme && !s.IsForeground).ToList();
+        if (touched)
+        {
+            var slice = Assert.Single(background);
+            Assert.Equal((At(Sec(4)), At(Sec(4) + 15)), (slice.StartUtc, slice.EndUtc));
+        }
+        else
+        {
+            Assert.Empty(background);
+        }
+    }
+
+    [Fact]
+    public void FocusWinnerInIdle_StillProducesATouch()
+    {
+        var o = new Scenario()
+            .Signal(1).Assign(1, Acme)
+            .Signal(2).Assign(2, Globex)
+            .Active(0, 10).State(SessionState.Idle, 10, 20).Active(20, 60)
+            .Present(1, 0, 60).FocusOnly(1, 10, 20)
+            .Focus(2, 0, 10).Focus(2, 20, 60)
+            .Run(0, 60);
+
+        // Idle accrues nothing, but the Acme focus during it is a touch: background until 20 + 15.
+        Assert.Empty(o.At(15));
         var background = Assert.Single(o.Slices, s => s.TopicId == Acme);
-        Assert.Equal(At(Sec(3)), background.StartUtc);
-        Assert.Equal(At(60), background.EndUtc);
+        Assert.Equal((At(20), At(35)), (background.StartUtc, background.EndUtc));
+    }
+
+    [Fact]
+    public void ScopedAssignmentBoundary_SplitsTheWinnerPeriod()
+    {
+        // The window resolves to Acme for only 2 s before a scoped Globex label takes over: too short a touch.
+        var o = new Scenario()
+            .Signal(1).Assign(1, Acme).Assign(1, Globex, from: Sec(2))
+            .Signal(2).Assign(2, Acme)
+            .Active(0, 60)
+            .Focus(1, 0, 60).Present(2, 0, 60)
+            .Run(0, 60);
+
+        Assert.DoesNotContain(o.Slices, s => s.TopicId == Acme && !s.IsForeground);
+        Assert.Equal(At(Sec(2)), Assert.Single(o.Slices, s => s.TopicId == Acme).EndUtc);
     }
 
     [Fact]
