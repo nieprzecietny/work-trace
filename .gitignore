@@ -12,3 +12,4 @@ TestResults/
 *.log
 publish/
 .claude/settings.local.json
+.claude/worktrees/
