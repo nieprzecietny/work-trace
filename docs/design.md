@@ -68,7 +68,11 @@ Definitions, evaluated per elementary interval (a maximal interval in which noth
 - **Computer foreground** `C`: exists only in state Active. Among signals with a Focused span covering t, ordered
   by `SignalSpecificity` descending, the first whose resolution is not Unassigned decides the thread; if all are
   Unassigned the thread is Unassigned; without any focused signal there is no `C`. Context-only sources are skipped.
-- **Touch**: a Focused span of at least `MinTouchSeconds`, attributed to the thread the signal resolves to.
+- **Focus winner**: the thread chosen by the same specificity rule among the signals with a Focused span
+  covering t, regardless of session state. In state Active the focus winner is `C`.
+- **Touch** of a topic: a maximal period of at least `MinTouchSeconds` during which the topic is the focus winner.
+  The topic becomes touched at period start + `MinTouchSeconds`. A focused signal that is not the winner (for
+  example the generic Window signal under an Rdp signal) never produces a touch, so it cannot influence billing.
 - **Background** `B` (state Active only): every Topic thread other than the foreground that has a Present span
   covering t and whose latest touch ended at most its decay (`Topic.DecayMinutes ?? Settings.DecayMinutes`) before t.
   Only Topic threads can be background.
@@ -100,7 +104,8 @@ Shares, with f = |F| and b = |B'|:
 - `w` is `Settings.ForegroundWeight`.
 - Private foreground: by default a Private or Ignored foreground keeps its weighted share (unbilled). When
   `PrivateForegroundReleasesShare` is set, every F thread is Private or Ignored and b > 0, F gets 0 and each B'
-  thread gets `1/b`. An Unassigned foreground always keeps its share (it is pending triage).
+  thread gets `1/b` in the Weighted and Equal modes (Full and ForegroundOnly are unaffected). An Unassigned
+  foreground always keeps its share (it is pending triage).
 - Invariants: in every interval with at least one active thread the Weighted shares sum to 1 and the Equal shares
   sum to 1; ForegroundOnly shares sum to 1 when F is not empty, else 0. Nothing accrues in Locked, Suspended or
   Paused time without a manual entry.
@@ -110,8 +115,8 @@ Gaps: maximal periods in state Idle, Locked or Suspended in which nothing accrue
 break entries, `TopicId == null`) applies, at least `MinGapMinutes` long. Adjacent periods merge; the reason is
 the state covering most of the gap.
 
-Overlaps: for each manual entry, every period of at least 60 s in state Active where a computer foreground exists
-that is not one of the manual topics.
+Overlaps: for each manual entry (break entries included), every period of at least 60 s in state Active where a
+computer foreground exists that is not one of the manual topics.
 
 Summary (IAllocationSummarizer): totals per thread per local day; slices are split at local midnight.
 `Duration` is the sum of `DurationFor(mode)`, `ForegroundDuration` the sum of `Length * ForegroundOnlyShare`,
