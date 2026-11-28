@@ -1,5 +1,8 @@
 using WorkTrace.App.Services;
 using WorkTrace.Core.Abstractions;
+using WorkTrace.Core.Allocation;
+using WorkTrace.Core.Signals;
+using WorkTrace.Learning;
 
 namespace WorkTrace.App.Demo;
 
@@ -27,9 +30,9 @@ public static class DemoServiceCollectionExtensions
             return db;
         });
         services.AddInMemoryStores();
-        services.AddSingleton<IAllocationEngine, NaiveAllocationEngine>();
-        services.AddSingleton<IAllocationSummarizer, SimpleAllocationSummarizer>();
-        services.AddSingleton<IRuleMatcher, SimpleRuleMatcher>();
+        services.AddWorkTraceAllocation();
+        services.AddWorkTraceSignals();
+        services.AddWorkTraceLearning(Path.Combine(Path.GetTempPath(), "WorkTrace-demo-model"));
         services.AddSingleton<IAutostart, NoOpAutostart>();
         return services;
     }

@@ -1,4 +1,5 @@
 using WorkTrace.App.Reports;
+using WorkTrace.App.Workbench;
 
 namespace WorkTrace.App.Services;
 
@@ -15,6 +16,8 @@ public static class AppServiceCollectionExtensions
         services.AddSingleton<IAppControl>(sp => sp.GetRequiredService<AppControlService>());
         services.AddSingleton<IReportService, ReportService>();
         services.AddSingleton<TopicReferences>();
+        services.AddSingleton<IClassificationRefresher, ClassificationRefresher>();
+        services.AddWorkTraceWorkbench();
         return services;
     }
 }
