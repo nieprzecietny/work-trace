@@ -4,13 +4,14 @@ using WorkTrace.App.Components;
 using WorkTrace.App.Demo;
 using WorkTrace.App.Hosting;
 using WorkTrace.App.Reports;
+using WorkTrace.App.Runtime;
 using WorkTrace.App.Services;
 using WorkTrace.App.Tray;
 using WorkTrace.Core.Abstractions;
 
 var options = AppOptions.Parse(args);
 
-using var instance = SingleInstance.Acquire(options.Demo);
+using var instance = SingleInstance.Acquire(options.Demo, options.Demo ? options.Port : null);
 if (!instance.IsFirst)
 {
     instance.SignalFirstInstance();
@@ -33,32 +34,34 @@ builder.WebHost.UseStaticWebAssets();
 // ---------------------------------------------------------------------------------------------------------
 var services = builder.Services;
 var endpoint = options.Demo ? new DashboardEndpoint(options.Token, options.Port ?? 0) : new DashboardEndpoint();
-bool wired;
+using var demo = options.Demo ? new DemoEnvironment() : null;
+var paths = demo?.Paths ?? DataPaths.Resolve(options.DataDirectory);
 
-if (options.Demo)
+// Logging: the default providers include the Windows Event Log, and framework messages can quote paths or titles.
+// The only sink is our own content-free file log, and only for real data.
+builder.Logging.ClearProviders();
+if (demo is null)
 {
-    // Demo: synthetic in-memory data and stand-in engines. No capture, nothing on disk, no registry.
-    services.AddWorkTraceDemo();
-    wired = true;
+    builder.Logging.AddProvider(new SafeFileLoggerProvider(paths.LogFile));
+}
+
+if (demo is not null)
+{
+    // Demo: the real stores on a temporary database with synthetic data, the real engines and refresher.
+    // No collectors, no capture loop, nothing in the real data directory or the registry.
+    services.AddWorkTraceDemo(demo);
 }
 else
 {
-    // ===== REAL MODE: register here (integration phase) =====
-    // Storage (WorkTrace.Data), normalizer / tracker / capture loop (WorkTrace.Capture.Windows), learning,
-    // the real IAllocationEngine / IAllocationSummarizer / IRuleMatcher, IClock, and RegistryAutostart.
-    // The capture loop reads IAppControl.IsPausedAt / Status.PrivateMode and listens to IAppControl.Changed.
-    // Set `wired = true` once every store interface is registered.
-    services.AddSingleton<IAutostart, RegistryAutostart>();
-    wired = false;
+    // Real mode: SQLite in the data directory, collectors, capture loop and background jobs.
+    services.AddWorkTraceRealMode(paths);
 }
 
+const bool wired = true;
 var mode = new AppMode(options.Demo, wired);
 services.AddSingleton(mode);
 services.AddSingleton(endpoint);
-if (wired)
-{
-    services.AddWorkTraceAppServices();
-}
+services.AddWorkTraceAppServices();
 
 // Polish UI: emit letters such as "ś" verbatim instead of as numeric character references.
 services.AddWebEncoders(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
@@ -68,14 +71,22 @@ services.AddHostedService(sp => sp.GetRequiredService<TrayHost>());
 
 var app = builder.Build();
 
+// Storage first: nothing may read the database before it is migrated and recovered.
+await app.Services.GetRequiredService<IStorageInitializer>().InitializeAsync();
+if (demo is not null)
+{
+    await DemoSeeder.SeedAsync(app.Services, app.Services.GetRequiredService<IClock>().UtcNow, TimeZoneInfo.Local);
+}
+else
+{
+    await app.Services.GetRequiredService<DatabaseMaintenance>().SeedBuiltinRulesAsync(app.Services.GetRequiredService<IRuleStore>());
+}
+
 await endpoint.ResolvePortAsync(app.Services.GetService<ISettingsStore>());
 app.Urls.Clear();
 app.Urls.Add(endpoint.BaseUrl);
 
-if (app.Services.GetService<IAppControl>() is { } control)
-{
-    await control.InitializeAsync();
-}
+await app.Services.GetRequiredService<IAppControl>().InitializeAsync();
 
 instance.ListenForActivation(() => app.Services.GetRequiredService<TrayHost>().OpenDashboard());
 
@@ -83,22 +94,17 @@ instance.ListenForActivation(() => app.Services.GetRequiredService<TrayHost>().O
 // Pipeline. Security first: Host / Origin checks and the auth cookie guard everything, including the hub.
 // ---------------------------------------------------------------------------------------------------------
 app.UseMiddleware<DashboardSecurityMiddleware>();
-if (!wired)
-{
-    app.Run(NotWiredPage.WriteAsync);
-}
-
 app.UseExceptionHandler("/Error", createScopeForErrors: true);
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-if (wired)
-{
-    app.MapReportExports();
-}
+app.MapReportExports();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 await app.RunAsync();
+
+// The host is stopped and its singletons are disposed; the demo directory goes with `demo`.
+await app.DisposeAsync();

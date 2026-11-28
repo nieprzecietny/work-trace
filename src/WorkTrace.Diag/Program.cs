@@ -12,8 +12,17 @@ using WorkTrace.Core.Model;
 //
 // Usage:
 //   WorkTrace.Diag [--only <collector>] [--fixture <MARKER>] [--repeat <n>]
+//   WorkTrace.Diag --db-stats <database path>
 // Exit code: 0 ok, 1 a collector failed or timed out, 2 no collectors registered,
-//            3 --fixture given but no signal contained the marker.
+//            3 --fixture given but no signal contained the marker, 4 the database could not be read.
+//
+// --db-stats opens the database read-only and prints row counts per table and signal counts per source and per
+// privacy class. Nothing else: no row content, no names, no paths.
+
+if (Option(args, "--db-stats") is { } databasePath)
+{
+    return WorkTrace.Diag.DbStats.Print(databasePath);
+}
 
 var only = Option(args, "--only");
 var marker = Option(args, "--fixture");

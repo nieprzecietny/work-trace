@@ -2,7 +2,10 @@ using System.Globalization;
 
 namespace WorkTrace.App.Hosting;
 
-/// <summary>Command-line options. <c>--port</c> and <c>--token</c> are honoured in demo mode only.</summary>
+/// <summary>
+/// Command-line options. <c>--port</c> and <c>--token</c> are honoured in demo mode only, <c>--data-dir</c> in real
+/// mode only.
+/// </summary>
 public sealed record AppOptions
 {
     public bool Demo { get; init; }
@@ -13,11 +16,15 @@ public sealed record AppOptions
     /// <summary>Fixed dashboard token (demo only); null generates a random per-process token.</summary>
     public string? Token { get; init; }
 
+    /// <summary>Data directory (real mode only); null uses <c>%LOCALAPPDATA%\WorkTrace</c>.</summary>
+    public string? DataDirectory { get; init; }
+
     public static AppOptions Parse(IReadOnlyList<string> args)
     {
         var demo = false;
         int? port = null;
         string? token = null;
+        string? dataDirectory = null;
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -40,9 +47,19 @@ public sealed record AppOptions
                     }
 
                     break;
+                case "--data-dir" when i + 1 < args.Count:
+                    var d = args[++i];
+                    if (!string.IsNullOrWhiteSpace(d))
+                    {
+                        dataDirectory = d;
+                    }
+
+                    break;
             }
         }
 
-        return demo ? new AppOptions { Demo = true, Port = port, Token = token } : new AppOptions();
+        return demo
+            ? new AppOptions { Demo = true, Port = port, Token = token }
+            : new AppOptions { DataDirectory = dataDirectory };
     }
 }
