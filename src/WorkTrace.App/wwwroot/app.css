@@ -87,6 +87,7 @@ label.check { display: inline-flex; gap: .35rem; align-items: center; }
 .grid .notes { color: var(--muted); max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid tr.archived td { color: #999; }
 .grid tfoot td { font-weight: 600; background: #f6f8fa; }
+.topic-code { margin-left: .4rem; }
 .swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .4rem; vertical-align: middle; }
 
 .table-wrap { overflow-x: auto; margin-bottom: .6rem; }

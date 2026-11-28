@@ -8,6 +8,12 @@ public static class Fmt
 {
     public static readonly CultureInfo Pl = CultureInfo.GetCultureInfo("pl-PL");
 
+    /// <summary>
+    /// A number for a style or SVG attribute. Always invariant: under pl-PL a plain interpolation writes a decimal
+    /// comma ("1,7rem"), which browsers reject, so the whole declaration is silently dropped.
+    /// </summary>
+    public static string Css(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
     /// <summary>"1:05" (hours:minutes), "0:00" for zero; negative values are shown as zero.</summary>
     public static string Duration(TimeSpan span)
     {

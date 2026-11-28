@@ -9,7 +9,11 @@ Contracts: `src/WorkTrace.Core/Model`, `src/WorkTrace.Core/Abstractions`, `src/W
 dotnet build WorkTrace.sln -v q --nologo
 dotnet test WorkTrace.sln --nologo --filter "Category!=Live"
 dotnet run --project src/WorkTrace.Diag -- [--only <collector>] [--fixture <MARKER>]
+dotnet test tests/WorkTrace.E2E.Tests --nologo        # dashboard in headless Edge against --demo; build first
 ```
+
+The end-to-end tests start the app with `--demo` and a throwaway Edge profile; screenshots land in
+`.artifacts/e2e/`. They are Category=Live, so the default test run skips them.
 
 Warnings are errors. The build must stay at zero warnings.
 

@@ -65,7 +65,7 @@
         {
             var referenced = _referenced.Contains(topic.Id);
             <tr class="@(topic.Archived ? "archived" : "")">
-                <td style="padding-left:@(0.5 + depth * 1.4)rem">
+                <td style="padding-left:@(Fmt.Css(0.5 + depth * 1.4))rem">
                     <span class="swatch" style="background:@(topic.Color ?? "transparent")"></span>
                     <span class="@(depth == 0 ? "strong" : "")">@topic.Name</span>
                     @if (topic.Archived) { <span class="badge">archiwum</span> }

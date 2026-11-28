@@ -78,9 +78,9 @@
                 @foreach (var row in report.TopicRows)
                 {
                     <tr class="depth-@Math.Min(row.Depth, 3) @(row.Billable ? "" : "nonbillable")">
-                        <td class="sticky" style="padding-left:@(0.5 + row.Depth * 1.2)rem">
+                        <td class="sticky" style="padding-left:@(Fmt.Css(0.5 + row.Depth * 1.2))rem">
                             <span class="swatch" style="background:@(row.Color ?? "transparent")"></span>@row.Name
-                            @if (row.Code is { } topicCode) { <span class="muted small"> @topicCode</span> }
+                            @if (row.Code is { } topicCode) { <span class="muted small topic-code">@topicCode</span> }
                         </td>
                         @foreach (var (value, i) in row.Days.Select((v, i) => (v, i)))
                         {
