@@ -53,7 +53,8 @@ public sealed class CaptureEngine : IDisposable
 
     private SpanTracker _tracker;
     private TimeSpan _trackerGap;
-    private PrivacyPolicy _policy = PrivacyPolicy.Empty;
+    // Fail closed: until the gate rules were loaded once, everything is recorded as the private placeholder.
+    private PrivacyPolicy _policy = new([], PrivateMode: true);
     private TrackerSettings _current = new();
     private DateTimeOffset? _policyLoadedAt;
     private volatile bool _policyDirty = true;
