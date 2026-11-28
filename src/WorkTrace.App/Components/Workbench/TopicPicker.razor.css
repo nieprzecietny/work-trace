@@ -1,0 +1,6 @@
+.topic-picker { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.tp-search { width: 11rem; }
+.tp-select { max-width: 26rem; }
+.tp-create { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; padding: .15rem .3rem; border: 1px dashed #9cc3f5; border-radius: 4px; }
+.tp-create select { max-width: 20rem; }
+.tp-error { color: var(--danger); font-size: .88em; }

@@ -1,0 +1,27 @@
+.timeline { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem .6rem; margin-bottom: .9rem; }
+.tl-row { display: flex; align-items: center; min-height: 1.45rem; }
+.tl-label { width: 15rem; flex: none; display: flex; gap: .4rem; justify-content: space-between; padding-right: .6rem; font-size: .88em; overflow: hidden; }
+.tl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-total { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-track { position: relative; flex: 1; height: 1.05rem; background: #f6f8fa; border-radius: 3px; }
+.tl-axis .tl-track { background: none; height: 1.1rem; }
+.tl-tick { position: absolute; top: 0; transform: translateX(-50%); font-size: .75em; color: var(--muted); white-space: nowrap; }
+.tl-tick::after { content: ""; position: absolute; left: 50%; top: 1.05rem; height: .3rem; border-left: 1px solid #c9ced4; }
+.tl-state-row .tl-track { height: .6rem; }
+.tl-band, .tl-seg, .tl-gap { position: absolute; top: 0; bottom: 0; min-width: 1px; }
+.tl-seg { border-radius: 2px; }
+.seg-fg { background: #2b7de9; }
+.seg-bg { background: repeating-linear-gradient(45deg, #9cc3f5 0 4px, #cfe2fb 4px 8px); }
+.seg-manual { background: #e07b00; }
+.seg-fg.b-unassigned, .seg-bg.b-unassigned { background: #8b949e; }
+.seg-fg.b-private, .seg-bg.b-private { background: #8e6cc9; }
+.seg-fg.b-ignored, .seg-bg.b-ignored { background: #c9ced4; }
+.tl-gap { background: repeating-linear-gradient(-45deg, rgba(198, 40, 40, .16) 0 3px, transparent 3px 7px); }
+.st-active { background: #2e7d32; }
+.st-idle { background: #f2c94c; }
+.st-locked, .st-suspended { background: #6a737d; }
+.st-paused { background: #d0d7de; }
+.st-gap { background: repeating-linear-gradient(-45deg, #c62828 0 3px, #f5c2c0 3px 6px); }
+.tl-empty { display: flex; align-items: center; padding-left: .5rem; font-size: .85em; background: none; }
+.tl-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .5rem; }
+.tl-key { display: inline-block; width: .9rem; height: .6rem; border-radius: 2px; vertical-align: middle; margin-right: .2rem; }

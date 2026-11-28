@@ -1,0 +1,5 @@
+.model-line { margin: 0 0 .2rem; }
+.sugg { margin-bottom: .6rem; }
+.sugg .signal-name { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg .notes { max-width: 26rem; }
+.sugg tr.panel td { background: #f7faff; border-bottom: 2px solid #9cc3f5; }

@@ -1,12 +1,15 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@implements IDisposable
+@using WorkTrace.App.Workbench
+@inject IServiceProvider Services
 
 <div class="shell">
     <nav class="sidebar">
         <div class="brand">WorkTrace</div>
         <NavLink href="" Match="NavLinkMatch.All">Dziś</NavLink>
-        <NavLink href="do-oznaczenia">Do oznaczenia</NavLink>
-        <NavLink href="sugestie">Sugestie</NavLink>
-        <NavLink href="luki">Luki</NavLink>
+        <NavLink href="do-oznaczenia"><span>Do oznaczenia</span>@Counter(_counts.Unknown, "nieznanych sygnałów")</NavLink>
+        <NavLink href="sugestie"><span>Sugestie</span>@Counter(_counts.Suggestions, "oczekujących sugestii")</NavLink>
+        <NavLink href="luki"><span>Luki</span>@Counter(_counts.Gaps, "luk z ostatnich 7 dni")</NavLink>
         <div class="nav-sep"></div>
         <NavLink href="wpisy">Wpisy ręczne</NavLink>
         <NavLink href="tematy">Tematy</NavLink>
@@ -28,3 +31,74 @@
     <a href="." class="reload">Odśwież</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private NavCounts _counts = NavCounts.Empty;
+    private IAppControl? _control;
+    private IWorkbenchCounters? _counters;
+    private Timer? _timer;
+    private int _loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _control = Services.GetService<IAppControl>();
+        _counters = Services.GetService<IWorkbenchCounters>();
+        if (_control is not null)
+        {
+            _control.Changed += OnChanged;
+        }
+
+        await LoadAsync();
+        if (_counters is not null)
+        {
+            _timer = new Timer(_ => OnChanged(this, new AppChangedEventArgs(AppChange.None)), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_counters is null || Interlocked.Exchange(ref _loading, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            _counts = await _counters.GetAsync();
+        }
+        finally
+        {
+            Volatile.Write(ref _loading, 0);
+        }
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private static RenderFragment Counter(int count, string title) => builder =>
+    {
+        if (count > 0)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "class", "nav-count");
+            // Inline: this package may not touch app.css, and scoped CSS does not reach builder-made markup.
+            builder.AddAttribute(1, "style", "float:right;min-width:1.4rem;padding:0 .4rem;border-radius:9px;background:#2b7de9;color:#fff;font-size:.8em;text-align:center;line-height:1.35rem;");
+            builder.AddAttribute(2, "title", $"{count} {title}");
+            builder.AddContent(3, count > 999 ? "999+" : count.ToString(Fmt.Pl));
+            builder.CloseElement();
+        }
+    };
+
+    public void Dispose()
+    {
+        if (_control is not null)
+        {
+            _control.Changed -= OnChanged;
+        }
+
+        _timer?.Dispose();
+    }
+}

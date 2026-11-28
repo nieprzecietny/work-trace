@@ -1,3 +1,266 @@
 @page "/"
+@using WorkTrace.App.Workbench
+@using WorkTrace.App.Components.Workbench
+@implements IDisposable
+@inject ITodayService TodayService
+@inject ITopicCatalog Catalog
+@inject IAppControl Control
 
-<Placeholder Title="Dziś" Description="Przebieg dnia: wątki na pierwszym planie i w tle, wpisy ręczne, przypięcia i bieżące sumy." />
+<PageTitle>Dziś – WorkTrace</PageTitle>
+
+<h1>@(_view?.IsToday == true ? "Dziś" : "Dzień") <span class="muted day-title">@Fmt.Day(_day)</span></h1>
+
+<div class="toolbar">
+    <button class="btn" @onclick="() => ChangeDayAsync(-1)" title="Poprzedni dzień">←</button>
+    <input type="date" value="@_day.ToString("yyyy-MM-dd")" @onchange="OnDayChangedAsync" aria-label="Dzień" />
+    <button class="btn" @onclick="() => ChangeDayAsync(1)" title="Następny dzień">→</button>
+    <button class="btn" @onclick="TodayAsync">Dziś</button>
+    <span class="spacer"></span>
+    <label class="row">
+        Tryb podziału
+        <select @bind:get="_mode" @bind:set="OnModeChangedAsync" aria-label="Tryb podziału">
+            @foreach (var mode in Enum.GetValues<AllocationMode>())
+            {
+                <option value="@mode">@Fmt.Mode(mode)</option>
+            }
+        </select>
+    </label>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+@if (_view is { } view)
+{
+    @if (view.Now is { } now)
+    {
+        <div class="card now-strip">
+            <span class="now-title">Teraz</span>
+            <span class="badge state-@(now.State?.ToString().ToLowerInvariant() ?? "off")">@WorkbenchText.State(now.State)</span>
+            <span><span class="muted">pierwszy plan:</span> @(now.Foreground.Count == 0 ? "—" : string.Join(", ", now.Foreground))</span>
+            <span><span class="muted">w tle:</span> @(now.Background.Count == 0 ? "—" : string.Join(", ", now.Background))</span>
+            @if (now.Pins.Count > 0)
+            {
+                <span><span class="muted">przypięte:</span> @string.Join(", ", now.Pins)</span>
+            }
+            @if (now.Timer is { } timer)
+            {
+                <span class="badge badge-timer">Stoper: @now.TimerTopic od @Fmt.Time(timer.StartUtc, TodayService.Zone)</span>
+            }
+        </div>
+    }
+
+    <h2>Czas wg tematów</h2>
+    <table class="grid totals">
+        <thead>
+            <tr><th>Temat</th><th class="num">Czas (@ModeShort(view.Mode))</th><th class="num">Pierwszy plan</th><th class="num">Ręcznie</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in view.Topics)
+            {
+                <tr>
+                    <td>@row.Path</td>
+                    <td class="num">@Fmt.Duration(row.Duration)</td>
+                    <td class="num">@Fmt.DurationOrBlank(row.Foreground)</td>
+                    <td class="num">@Fmt.DurationOrBlank(row.Manual)</td>
+                </tr>
+            }
+            @if (view.Topics.Count == 0)
+            {
+                <tr><td colspan="4" class="muted">Brak czasu przypisanego do tematów.</td></tr>
+            }
+            @foreach (var row in view.Others)
+            {
+                <tr class="other">
+                    <td>
+                        @row.Path
+                        @if (row.Bucket == AllocationBucket.Unassigned && row.Duration > TimeSpan.FromMinutes(1))
+                        {
+                            <a class="small" href="do-oznaczenia">oznacz…</a>
+                        }
+                    </td>
+                    <td class="num">@Fmt.Duration(row.Duration)</td>
+                    <td class="num">@Fmt.DurationOrBlank(row.Foreground)</td>
+                    <td class="num">@Fmt.DurationOrBlank(row.Manual)</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr><td>Razem</td><td class="num">@Fmt.Duration(view.Sum.Duration)</td><td class="num">@Fmt.Duration(view.Sum.Foreground)</td><td class="num">@Fmt.DurationOrBlank(view.Sum.Manual)</td></tr>
+        </tfoot>
+    </table>
+
+    <h2>Oś czasu</h2>
+    <DayTimeline View="view.Timeline" />
+
+    <h2>Sygnały dnia</h2>
+    <table class="grid">
+        <thead>
+            <tr><th>Sygnał</th><th>Źródło</th><th class="num">Na pierwszym planie</th><th class="num">Obecny</th><th>Temat</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in view.Signals)
+            {
+                <tr>
+                    <td class="signal-name" title="@s.Name">@s.Name</td>
+                    <td>@Fmt.Source(s.Source)</td>
+                    <td class="num">@Fmt.Duration(s.Focused)</td>
+                    <td class="num">@Fmt.Duration(s.Present)</td>
+                    <td>@s.Topic</td>
+                    <td class="actions">
+                        @if (s.CanAssign)
+                        {
+                            @if (_assigning == s.SignalId)
+                            {
+                                <span class="assign-inline">
+                                    <TopicPicker Tree="_tree" @bind-Value="_assignTopic" />
+                                    <input placeholder="po co / dlaczego" aria-label="po co / dlaczego" maxlength="300" @bind="_assignNote" />
+                                    <button class="btn btn-small btn-primary" @onclick="() => AssignAsync(s.SignalId)">Zapisz</button>
+                                    <button class="btn btn-small" @onclick="() => _assigning = null">Anuluj</button>
+                                </span>
+                            }
+                            else
+                            {
+                                <button class="btn btn-small" @onclick="() => BeginAssign(s.SignalId)">Przypisz…</button>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            @if (view.Signals.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">Brak sygnałów na pierwszym planie w tym dniu.</td></tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p class="muted">Wczytywanie…</p>
+}
+
+@code {
+    private TodayView? _view;
+    private TopicTree _tree = new([]);
+    private DateOnly _day;
+    private AllocationMode _mode = AllocationMode.Weighted;
+    private long? _assigning;
+    private long? _assignTopic;
+    private string? _assignNote;
+    private string? _message;
+    private bool _messageIsError;
+    private Timer? _timer;
+
+    /// <summary>Optional ?dzien=yyyy-MM-dd to open another day.</summary>
+    [SupplyParameterFromQuery(Name = "dzien")] public string? DayParam { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _day = DateOnly.TryParseExact(DayParam, "yyyy-MM-dd", out var requested) ? requested : TodayService.Today;
+        _mode = await TodayService.GetDefaultModeAsync();
+        Control.Changed += OnChanged;
+        await LoadAsync();
+        _timer = new Timer(_ => OnTick(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task LoadAsync()
+    {
+        _tree = await Catalog.GetTreeAsync();
+        _view = await TodayService.GetAsync(_day, _mode);
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private void OnTick()
+    {
+        // Only the current day changes by itself.
+        if (_day == TodayService.Today)
+        {
+            OnChanged(this, new AppChangedEventArgs(AppChange.None));
+        }
+    }
+
+    private async Task ChangeDayAsync(int delta)
+    {
+        _day = _day.AddDays(delta);
+        _assigning = null;
+        await LoadAsync();
+    }
+
+    private async Task TodayAsync()
+    {
+        _day = TodayService.Today;
+        await LoadAsync();
+    }
+
+    private async Task OnDayChangedAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out var day))
+        {
+            _day = day;
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnModeChangedAsync(AllocationMode mode)
+    {
+        _mode = mode;
+        await LoadAsync();
+    }
+
+    private void BeginAssign(long signalId)
+    {
+        _assigning = signalId;
+        _assignTopic = null;
+        _assignNote = null;
+        _message = null;
+    }
+
+    private async Task AssignAsync(long signalId)
+    {
+        if (_assignTopic is not { } topic)
+        {
+            Show("Wybierz temat.", true);
+            return;
+        }
+
+        try
+        {
+            await TodayService.AssignAsync(signalId, topic, _assignNote);
+            _assigning = null;
+            Show("Przypisano sygnał.", false);
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+    }
+
+    private static string ModeShort(AllocationMode mode) => mode switch
+    {
+        AllocationMode.Weighted => "ważony",
+        AllocationMode.Equal => "równy",
+        AllocationMode.Full => "pełny",
+        AllocationMode.ForegroundOnly => "pierwszy plan",
+        _ => mode.ToString(),
+    };
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    public void Dispose()
+    {
+        Control.Changed -= OnChanged;
+        _timer?.Dispose();
+    }
+}

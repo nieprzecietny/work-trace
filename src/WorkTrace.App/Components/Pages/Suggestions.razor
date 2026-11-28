@@ -1,3 +1,238 @@
 @page "/sugestie"
+@using WorkTrace.App.Workbench
+@using WorkTrace.App.Components.Workbench
+@implements IDisposable
+@inject ISuggestionService SuggestionSvc
+@inject ITopicCatalog Catalog
+@inject IAppControl Control
 
-<Placeholder Title="Sugestie" Description="Propozycje modelu, wykryte reguły i grupy sygnałów do akceptacji lub odrzucenia." />
+<PageTitle>Sugestie – WorkTrace</PageTitle>
+
+<h1>Sugestie</h1>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+@if (_view is { } view)
+{
+    <p class="muted model-line">@view.ModelLine</p>
+    <p class="muted small">Sugestie nigdy nie są stosowane automatycznie. Odrzucona sugestia nie wraca.</p>
+
+    <h2>Przypisanie sygnału <span class="badge">@view.Signals.Count</span></h2>
+    @if (view.Signals.Count > 0)
+    {
+        <div class="toolbar">
+            <button class="btn btn-primary" disabled="@(BulkCount(view) == 0)" @onclick="AcceptAllAsync">
+                Akceptuj wszystkie od @WorkbenchText.Percent(SuggestionService.BulkThreshold) (@BulkCount(view))
+            </button>
+        </div>
+    }
+    <table class="grid sugg">
+        <thead>
+            <tr><th>Sygnał</th><th>Źródło</th><th>Proponowany temat</th><th class="num">Pewność</th><th>Uzasadnienie</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in view.Signals)
+            {
+                <tr>
+                    <td class="signal-name" title="@row.SignalName">@row.SignalName</td>
+                    <td>@Fmt.Source(row.Source)</td>
+                    <td>@row.TopicPath</td>
+                    <td class="num">@WorkbenchText.Percent(row.Confidence)</td>
+                    <td class="notes" title="@row.Evidence">@row.Evidence</td>
+                    <td class="actions">
+                        <button class="btn btn-small btn-primary" @onclick="() => AcceptSignalAsync(row, null)">Akceptuj</button>
+                        <button class="btn btn-small" @onclick="() => OpenOther(row.Id)">Inny temat…</button>
+                        <button class="btn btn-small" @onclick="() => RejectAsync(row.Id)">Odrzuć</button>
+                    </td>
+                </tr>
+                @if (_other == row.Id)
+                {
+                    <tr class="panel">
+                        <td colspan="6">
+                            <div class="form-row">
+                                <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                <button class="btn btn-primary" @onclick="() => AcceptSignalAsync(row, _topic)">Przypisz</button>
+                                <button class="btn" @onclick="() => _other = null">Anuluj</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+            @if (view.Signals.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">Brak sugestii przypisania.</td></tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>Nowe reguły <span class="badge">@view.Rules.Count</span></h2>
+    <table class="grid sugg">
+        <thead>
+            <tr><th>Proponowana reguła</th><th class="num">Wsparcie</th><th class="num">Czystość</th><th>Uzasadnienie</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in view.Rules)
+            {
+                <tr>
+                    <td>@row.Description</td>
+                    <td class="num">@row.Support</td>
+                    <td class="num">@WorkbenchText.Percent(row.Purity)</td>
+                    <td class="notes" title="@row.Evidence">@row.Evidence</td>
+                    <td class="actions">
+                        <button class="btn btn-small btn-primary" @onclick="() => AcceptRuleAsync(row)">Utwórz regułę</button>
+                        <button class="btn btn-small" @onclick="() => RejectAsync(row.Id)">Odrzuć</button>
+                    </td>
+                </tr>
+            }
+            @if (view.Rules.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">Brak proponowanych reguł.</td></tr>
+            }
+        </tbody>
+    </table>
+
+    @if (view.Groups.Count > 0)
+    {
+        <h2>Grupy <span class="badge">@view.Groups.Count</span></h2>
+        <table class="grid sugg">
+            <thead>
+                <tr><th>Wspólny klucz</th><th class="num">Sygnały</th><th class="num">Pierwszy plan</th><th>Przykłady</th><th>Temat</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in view.Groups)
+                {
+                    <tr>
+                        <td><span class="muted">@WorkbenchText.GroupField(row.Field):</span> <code>@row.Value</code></td>
+                        <td class="num">@row.SignalIds.Count</td>
+                        <td class="num">@Fmt.Duration(row.TotalFocused)</td>
+                        <td class="notes" title="@string.Join(" | ", row.SampleNames)">@string.Join(" · ", row.SampleNames)</td>
+                        <td>@(row.TopicPath ?? "(do wyboru)")</td>
+                        <td class="actions">
+                            @if (row.TopicId is not null)
+                            {
+                                <button class="btn btn-small btn-primary" @onclick="() => AcceptGroupAsync(row, null)">Akceptuj</button>
+                            }
+                            <button class="btn btn-small" @onclick="() => OpenOther(row.Id)">@(row.TopicId is null ? "Wybierz temat…" : "Inny temat…")</button>
+                            <button class="btn btn-small" @onclick="() => RejectAsync(row.Id)">Odrzuć</button>
+                        </td>
+                    </tr>
+                    @if (_other == row.Id)
+                    {
+                        <tr class="panel">
+                            <td colspan="6">
+                                <div class="form-row">
+                                    <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                    <button class="btn btn-primary" @onclick="() => AcceptGroupAsync(row, _topic)">Przypisz @row.SignalIds.Count</button>
+                                    <button class="btn" @onclick="() => _other = null">Anuluj</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+}
+else
+{
+    <p class="muted">Wczytywanie…</p>
+}
+
+@code {
+    private SuggestionsView? _view;
+    private TopicTree _tree = new([]);
+    private long? _other;
+    private long? _topic;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Control.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _tree = await Catalog.GetTreeAsync();
+        _view = await SuggestionSvc.GetAsync();
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private static int BulkCount(SuggestionsView view) => view.Signals.Count(s => s.Confidence >= SuggestionService.BulkThreshold);
+
+    private void OpenOther(long id)
+    {
+        _other = id;
+        _topic = null;
+        _message = null;
+    }
+
+    private Task AcceptSignalAsync(SignalSuggestionRow row, long? topic) =>
+        RunAsync(() => SuggestionSvc.AcceptSignalAsync(row.Id, topic), "Zaakceptowano sugestię.");
+
+    private Task AcceptRuleAsync(RuleSuggestionRow row) =>
+        RunAsync(() => SuggestionSvc.AcceptRuleAsync(row.Id), "Utworzono regułę.");
+
+    private Task AcceptGroupAsync(GroupSuggestionRow row, long? topic) => RunAsync(async () =>
+    {
+        var count = await SuggestionSvc.AcceptGroupAsync(row.Id, topic);
+        return $"Przypisano {count} sygnałów.";
+    });
+
+    private Task RejectAsync(long id) => RunAsync(() => SuggestionSvc.RejectAsync(id), "Odrzucono sugestię.");
+
+    private Task AcceptAllAsync() => RunAsync(async () =>
+    {
+        var count = await SuggestionSvc.AcceptAllSignalsAsync();
+        return $"Zaakceptowano {count} sugestii.";
+    });
+
+    private Task RunAsync(Func<Task> action, string success) => RunAsync(async () =>
+    {
+        await action();
+        return success;
+    });
+
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var message = await action();
+            _other = null;
+            Show(message, false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    public void Dispose() => Control.Changed -= OnChanged;
+}
