@@ -1,3 +1,275 @@
 @page "/luki"
+@using WorkTrace.App.Workbench
+@using WorkTrace.App.Components.Workbench
+@implements IDisposable
+@inject IGapService GapSvc
+@inject ITopicCatalog Catalog
+@inject ISettingsStore SettingsStore
+@inject IAppControl Control
+@inject IClock Clock
 
-<Placeholder Title="Luki" Description="Okresy bezczynności i blokady ekranu do przypisania tematowi albo oznaczenia jako przerwa." />
+<PageTitle>Luki – WorkTrace</PageTitle>
+
+<h1>Luki</h1>
+<p class="muted">Czas bezczynności, blokady i uśpienia, w którym nic się nie naliczyło. Jedno kliknięcie zamienia lukę we wpis ręczny.</p>
+
+<div class="toolbar">
+    <label class="row">Od <input type="date" value="@_from.ToString("yyyy-MM-dd")" @onchange="e => OnRangeChangedAsync(e, true)" /></label>
+    <label class="row">Do <input type="date" value="@_to.ToString("yyyy-MM-dd")" @onchange="e => OnRangeChangedAsync(e, false)" /></label>
+    <span class="presets">
+        <button class="btn btn-small" @onclick="() => PresetAsync(0)">Dziś</button>
+        <button class="btn btn-small" @onclick="() => PresetAsync(6)">7 dni</button>
+        <button class="btn btn-small" @onclick="() => PresetAsync(13)">14 dni</button>
+        <button class="btn btn-small" @onclick="() => PresetAsync(29)">30 dni</button>
+    </span>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+<datalist id="gap-activities">
+    @foreach (var activity in _settings.Activities)
+    {
+        <option value="@activity"></option>
+    }
+</datalist>
+
+@if (_view is { } view)
+{
+    <h2>Nieprzypisany czas <span class="badge">@view.Gaps.Count</span></h2>
+    <table class="grid gaps">
+        <thead>
+            <tr><th>Od</th><th>Do</th><th class="num">Czas</th><th>Powód</th><th>Przypisz</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var gap in view.Gaps)
+            {
+                <tr class="@(_open == gap.StartUtc ? "is-open" : "")">
+                    <td>@Fmt.DateTime(gap.StartUtc, GapSvc.Zone)</td>
+                    <td>@EndText(gap)</td>
+                    <td class="num">@Fmt.Duration(gap.Duration)</td>
+                    <td>@WorkbenchText.Reason(gap.Reason)</td>
+                    <td class="gap-actions">
+                        @if (gap.ContinueTopicId is { } cont)
+                        {
+                            <button class="btn btn-small btn-primary" @onclick="() => QuickAsync(gap, cont)">Kontynuowałem: @gap.ContinueTopicPath</button>
+                        }
+                        @foreach (var topic in view.RecentTopics.Where(t => t.Id != gap.ContinueTopicId))
+                        {
+                            <button class="btn btn-small" title="@_tree.PathOf(topic.Id)" @onclick="() => QuickAsync(gap, topic.Id)">@_tree.PathOf(topic.Id)</button>
+                        }
+                        <button class="btn btn-small" @onclick="() => QuickAsync(gap, null)">Przerwa</button>
+                        <button class="btn btn-small" @onclick="() => OpenOther(gap)">Inny temat…</button>
+                    </td>
+                </tr>
+                @if (_open == gap.StartUtc)
+                {
+                    <tr class="panel">
+                        <td colspan="5">
+                            <div class="form-row">
+                                <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                <label>Od <input type="time" value="@_fromText" @onchange="e => _fromText = e.Value?.ToString()" /></label>
+                                <label>Do <input type="time" value="@_toText" @onchange="e => _toText = e.Value?.ToString()" /></label>
+                                <label>Czynność <input list="gap-activities" maxlength="60" @bind="_activity" /></label>
+                                <label>Notatka <input class="note" maxlength="300" @bind="_note" /></label>
+                                <button class="btn btn-primary" @onclick="() => OtherAsync(gap)">Zapisz</button>
+                                <button class="btn" @onclick="() => _open = null">Anuluj</button>
+                            </div>
+                            <p class="muted small">Można przypisać tylko część luki; reszta pozostanie na liście. Bez tematu wpis oznacza przerwę.</p>
+                        </td>
+                    </tr>
+                }
+            }
+            @if (view.Gaps.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">Brak luk w wybranym okresie.</td></tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>Nakładanie <span class="badge">@view.Overlaps.Count</span></h2>
+    <p class="muted small">
+        Wpis ręczny trwał, gdy na komputerze na pierwszym planie był inny temat. Tylko informacja: czas wpisu ręcznego ma pierwszeństwo,
+        a wątek komputera liczy się wtedy w tle. Wpisy można poprawić w <a href="wpisy">Wpisach ręcznych</a>.
+    </p>
+    <table class="grid gaps">
+        <thead>
+            <tr><th>Od</th><th>Do</th><th class="num">Czas</th><th>Wpis ręczny</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var overlap in view.Overlaps)
+            {
+                <tr>
+                    <td>@Fmt.DateTime(overlap.StartUtc, GapSvc.Zone)</td>
+                    <td>@Fmt.Time(overlap.EndUtc, GapSvc.Zone)</td>
+                    <td class="num">@Fmt.Duration(overlap.Duration)</td>
+                    <td>@overlap.EntryTopicPath</td>
+                    <td class="actions"><a class="btn btn-small" href="wpisy">Wpisy ręczne</a></td>
+                </tr>
+            }
+            @if (view.Overlaps.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">Brak nakładania.</td></tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p class="muted">Wczytywanie…</p>
+}
+
+@code {
+    private GapsView? _view;
+    private TopicTree _tree = new([]);
+    private TrackerSettings _settings = new();
+    private DateOnly _from;
+    private DateOnly _to;
+    private DateTimeOffset? _open;
+    private long? _topic;
+    private string? _fromText;
+    private string? _toText;
+    private string? _activity;
+    private string? _note;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+    private Timer? _timer;
+
+    private DateOnly Today => Fmt.LocalDay(Clock.UtcNow, GapSvc.Zone);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = Today;
+        _from = _to.AddDays(-6);
+        Control.Changed += OnChanged;
+        await LoadAsync();
+        _timer = new Timer(_ => OnChanged(this, new AppChangedEventArgs(AppChange.None)), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task LoadAsync()
+    {
+        _settings = await SettingsStore.GetAsync();
+        _tree = await Catalog.GetTreeAsync();
+        _view = await GapSvc.GetAsync(_from, _to);
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private string EndText(GapRow gap) =>
+        Fmt.LocalDay(gap.EndUtc, GapSvc.Zone) == Fmt.LocalDay(gap.StartUtc, GapSvc.Zone)
+            ? Fmt.Time(gap.EndUtc, GapSvc.Zone)
+            : Fmt.DateTime(gap.EndUtc, GapSvc.Zone);
+
+    private async Task OnRangeChangedAsync(ChangeEventArgs e, bool isFrom)
+    {
+        if (!DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out var day))
+        {
+            return;
+        }
+
+        if (isFrom)
+        {
+            _from = day;
+        }
+        else
+        {
+            _to = day;
+        }
+
+        if (_to < _from)
+        {
+            (_from, _to) = (_to, _from);
+        }
+
+        _open = null;
+        await LoadAsync();
+    }
+
+    private async Task PresetAsync(int daysBack)
+    {
+        _to = Today;
+        _from = _to.AddDays(-daysBack);
+        _open = null;
+        await LoadAsync();
+    }
+
+    private void OpenOther(GapRow gap)
+    {
+        _open = gap.StartUtc;
+        _topic = null;
+        _fromText = GapSvc.InputValue(gap.StartUtc);
+        _toText = GapSvc.InputValue(gap.EndUtc);
+        _activity = null;
+        _note = null;
+        _message = null;
+    }
+
+    private Task QuickAsync(GapRow gap, long? topicId) => RunAsync(async () =>
+    {
+        await GapSvc.AssignAsync(new GapAssignment(gap.StartUtc, gap.EndUtc, topicId));
+        return topicId is null
+            ? $"Oznaczono przerwę {Fmt.Time(gap.StartUtc, GapSvc.Zone)}–{Fmt.Time(gap.EndUtc, GapSvc.Zone)}."
+            : $"Przypisano {Fmt.Duration(gap.Duration)} do: {_tree.PathOf(topicId)}.";
+    });
+
+    private Task OtherAsync(GapRow gap)
+    {
+        if (GapSvc.ResolveRange(gap, _fromText, _toText, out var from, out var to) is { } error)
+        {
+            Show(error, true);
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            await GapSvc.AssignAsync(new GapAssignment(gap.StartUtc, gap.EndUtc, _topic, from, to, _activity, _note));
+            return _topic is null
+                ? $"Oznaczono przerwę {Fmt.Time(from, GapSvc.Zone)}–{Fmt.Time(to, GapSvc.Zone)}."
+                : $"Przypisano {Fmt.Duration(to - from)} do: {_tree.PathOf(_topic)}.";
+        });
+    }
+
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var message = await action();
+            _open = null;
+            Show(message, false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    public void Dispose()
+    {
+        Control.Changed -= OnChanged;
+        _timer?.Dispose();
+    }
+}

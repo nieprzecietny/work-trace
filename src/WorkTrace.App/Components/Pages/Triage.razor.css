@@ -1,0 +1,9 @@
+.triage { margin-bottom: .6rem; }
+.triage .signal-name { max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.triage .actions { white-space: normal; }
+.triage .actions .btn { margin: .08rem 0; }
+.triage tr.is-open td { background: #eef5fe; }
+.triage tr.panel td { background: #f7faff; border-bottom: 2px solid #9cc3f5; }
+.triage .urgent { color: var(--danger); font-weight: 600; }
+.note { width: 18rem; }
+h3.sub { font-size: .95rem; margin: .8rem 0 .4rem; }

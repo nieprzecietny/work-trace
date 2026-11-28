@@ -1,3 +1,351 @@
 @page "/do-oznaczenia"
+@using WorkTrace.App.Workbench
+@using WorkTrace.App.Components.Workbench
+@implements IDisposable
+@inject ITriageService TriageSvc
+@inject ITopicCatalog Catalog
+@inject IAppControl Control
+@inject IReportService Reports
 
-<Placeholder Title="Do oznaczenia" Description="Nieprzypisane i nieznane sygnały, najdłużej używane najpierw, z przypisaniem jednym kliknięciem." />
+<PageTitle>Do oznaczenia – WorkTrace</PageTitle>
+
+<h1>Do oznaczenia</h1>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+@if (_view is { } view)
+{
+    <p class="muted">Kolejność: czas na pierwszym planie w ostatnich @TriageService.WindowDays dniach. Sygnały prywatne nigdy się tu nie pojawiają.</p>
+
+    <h2>Nieznane <span class="badge">@view.UnknownTotal</span></h2>
+    <p class="muted small">
+        Okna i karty przeglądarki, których bramka prywatności nie rozpoznała. Nie są używane do nauki ani eksportu.
+        Nieoznaczony sygnał traci treść po @view.RetentionDays dniach od ostatniego wystąpienia (zostaje tylko czas).
+    </p>
+    <table class="grid triage">
+        <thead>
+            <tr><th>Sygnał</th><th>Źródło</th><th class="num">Pierwszy plan</th><th>Ostatnio</th><th class="num">Treść znika za</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in view.Unknown)
+            {
+                <tr class="@(_open?.SignalId == s.SignalId ? "is-open" : "")">
+                    <td class="signal-name" title="@s.Name">@s.Name @if (s.Domain is { } d) { <span class="badge">@d</span> }</td>
+                    <td>@Fmt.Source(s.Source)</td>
+                    <td class="num">@Fmt.Duration(s.Focused)</td>
+                    <td>@Fmt.DateTime(s.LastSeenUtc, Reports.Zone)</td>
+                    <td class="num @(s.DaysLeft <= 2 ? "urgent" : "")">@DaysText(s.DaysLeft)</td>
+                    <td class="actions">
+                        <button class="btn btn-small btn-primary" @onclick="() => Open(s, PanelKind.Work)">Praca → temat…</button>
+                        <button class="btn btn-small" @onclick="() => WorkWithoutTopicAsync(s)">Praca (bez tematu)</button>
+                        <button class="btn btn-small" @onclick="() => Open(s, PanelKind.Private)">Prywatne…</button>
+                        <button class="btn btn-small" @onclick="() => Open(s, PanelKind.Ignore)">Ignoruj…</button>
+                        @if (s.Domain is not null)
+                        {
+                            <button class="btn btn-small" title="Reguła: domena zawsze służbowa" @onclick="() => DomainAsync(s)">cała domena to praca</button>
+                        }
+                    </td>
+                </tr>
+                @if (_open is { } open && open.SignalId == s.SignalId && open.Group is null)
+                {
+                    <tr class="panel">
+                        <td colspan="6">
+                            @switch (open.Kind)
+                            {
+                                case PanelKind.Work:
+                                    <div class="form-row">
+                                        <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                        <label>po co / dlaczego <input class="note" maxlength="300" @bind="_note" /></label>
+                                        <button class="btn btn-primary" @onclick="() => WorkAsync(s)">Zapisz</button>
+                                        <button class="btn" @onclick="Close">Anuluj</button>
+                                    </div>
+                                    break;
+                                case PanelKind.Private:
+                                case PanelKind.Ignore:
+                                    <div class="form-row">
+                                        @if (s.GateRule is { } rule)
+                                        {
+                                            <label class="check">
+                                                <input type="checkbox" @bind="_createRule" />
+                                                Utwórz regułę „@(open.Kind == PanelKind.Private ? "prywatne" : "ignoruj")” dla: @rule.Description
+                                            </label>
+                                        }
+                                        <button class="btn @(open.Kind == PanelKind.Private ? "btn-danger" : "btn-primary")" @onclick="() => DisposeSignalAsync(s, open.Kind)">
+                                            @(open.Kind == PanelKind.Private ? "Oznacz jako prywatne" : "Ignoruj")
+                                        </button>
+                                        <button class="btn" @onclick="Close">Anuluj</button>
+                                    </div>
+                                    <p class="muted small">
+                                        @if (open.Kind == PanelKind.Private)
+                                        {
+                                            <text>Treść sygnału zostanie trwale usunięta; czas pozostaje jako „(prywatne)”. </text>
+                                        }
+                                        else
+                                        {
+                                            <text>Sygnał zostaje zapisany, ale nie trafia do rozliczenia ani do tej listy. </text>
+                                        }
+                                        Bez reguły to samo okno zostanie zapisane ponownie przy następnym odczycie i znów pojawi się tutaj.
+                                        Reguła obejmuje też inne nieoznaczone sygnały, które do niej pasują.
+                                    </p>
+                                    break;
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            @if (view.Unknown.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">Nic do oznaczenia.</td></tr>
+            }
+        </tbody>
+    </table>
+    @if (view.UnknownTotal > view.Unknown.Count)
+    {
+        <p class="muted small">Pokazano @view.Unknown.Count z @view.UnknownTotal.</p>
+    }
+
+    <h2>Nieprzypisane <span class="badge">@view.UnassignedTotal</span></h2>
+    <p class="muted small">Sygnały służbowe bez tematu, używane w ostatnich @TriageService.WindowDays dniach.</p>
+
+    @if (view.Groups.Count > 0)
+    {
+        <h3 class="sub">Grupy</h3>
+        <table class="grid triage">
+            <thead>
+                <tr><th>Wspólny klucz</th><th class="num">Sygnały</th><th class="num">Pierwszy plan</th><th>Przykłady</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var g in view.Groups)
+                {
+                    var key = GroupKey(g);
+                    <tr class="@(_open?.Group == key ? "is-open" : "")">
+                        <td><span class="muted">@WorkbenchText.GroupField(g.Field):</span> <code>@g.Value</code></td>
+                        <td class="num">@g.SignalIds.Count</td>
+                        <td class="num">@Fmt.Duration(g.TotalFocused)</td>
+                        <td class="notes" title="@string.Join(" | ", g.SampleNames)">@string.Join(" · ", g.SampleNames)</td>
+                        <td class="actions"><button class="btn btn-small btn-primary" @onclick="() => OpenGroup(g)">Przypisz grupę…</button></td>
+                    </tr>
+                    @if (_open?.Group == key)
+                    {
+                        <tr class="panel">
+                            <td colspan="5">
+                                <div class="form-row">
+                                    <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                    <label>po co / dlaczego <input class="note" maxlength="300" @bind="_note" /></label>
+                                    @if (g.RuleDescription is { } desc)
+                                    {
+                                        <label class="check"><input type="checkbox" @bind="_createRule" /> Utwórz też regułę: @desc</label>
+                                    }
+                                    <button class="btn btn-primary" @onclick="() => AssignGroupAsync(g)">Przypisz @g.SignalIds.Count</button>
+                                    <button class="btn" @onclick="Close">Anuluj</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+
+    <h3 class="sub">Pojedyncze sygnały</h3>
+    <table class="grid triage">
+        <thead>
+            <tr><th>Sygnał</th><th>Źródło</th><th class="num">Pierwszy plan</th><th>Ostatnio</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in view.Unassigned)
+            {
+                <tr class="@(_open?.SignalId == s.SignalId ? "is-open" : "")">
+                    <td class="signal-name" title="@s.Name">@s.Name</td>
+                    <td>@Fmt.Source(s.Source)</td>
+                    <td class="num">@Fmt.Duration(s.Focused)</td>
+                    <td>@Fmt.DateTime(s.LastSeenUtc, Reports.Zone)</td>
+                    <td class="actions"><button class="btn btn-small btn-primary" @onclick="() => Open(s, PanelKind.Assign)">Przypisz…</button></td>
+                </tr>
+                @if (_open is { Kind: PanelKind.Assign } open && open.SignalId == s.SignalId)
+                {
+                    <tr class="panel">
+                        <td colspan="5">
+                            <div class="form-row">
+                                <TopicPicker Tree="_tree" @bind-Value="_topic" />
+                                <label>po co / dlaczego <input class="note" maxlength="300" @bind="_note" /></label>
+                                <button class="btn btn-primary" @onclick="() => AssignAsync(s)">Zapisz</button>
+                                <button class="btn" @onclick="Close">Anuluj</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+            @if (view.Unassigned.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">Wszystkie sygnały służbowe mają temat.</td></tr>
+            }
+        </tbody>
+    </table>
+    @if (view.UnassignedTotal > view.Unassigned.Count)
+    {
+        <p class="muted small">Pokazano @view.Unassigned.Count z @view.UnassignedTotal.</p>
+    }
+}
+else
+{
+    <p class="muted">Wczytywanie…</p>
+}
+
+@code {
+    private enum PanelKind { Work, Private, Ignore, Assign, Group }
+
+    private sealed record OpenPanel(PanelKind Kind, long? SignalId, string? Group);
+
+    private TriageView? _view;
+    private TopicTree _tree = new([]);
+    private OpenPanel? _open;
+    private long? _topic;
+    private string? _note;
+    private bool _createRule;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Control.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _tree = await Catalog.GetTreeAsync();
+        _view = await TriageSvc.GetAsync();
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private static string GroupKey(TriageGroup g) => g.Field + "\u001f" + g.Value;
+
+    private static string DaysText(int? days) => days switch
+    {
+        null => "",
+        0 => "dziś",
+        1 => "1 dzień",
+        _ => $"{days} dni",
+    };
+
+    private void Open(TriageSignal s, PanelKind kind)
+    {
+        _open = new OpenPanel(kind, s.SignalId, null);
+        _topic = null;
+        _note = null;
+        _createRule = kind is PanelKind.Private or PanelKind.Ignore && s.GateRule is not null;
+        _message = null;
+    }
+
+    private void OpenGroup(TriageGroup g)
+    {
+        _open = new OpenPanel(PanelKind.Group, null, GroupKey(g));
+        _topic = null;
+        _note = null;
+        _createRule = false;
+        _message = null;
+    }
+
+    private void Close() => _open = null;
+
+    private Task WorkAsync(TriageSignal s) => _topic is { } topic
+        ? RunAsync(() => TriageSvc.MarkWorkAsync(s.SignalId, topic, _note), "Oznaczono jako pracę i przypisano temat.")
+        : MissingTopic();
+
+    private Task WorkWithoutTopicAsync(TriageSignal s) =>
+        RunAsync(() => TriageSvc.MarkWorkWithoutTopicAsync(s.SignalId), "Oznaczono jako pracę (bez tematu).");
+
+    private Task AssignAsync(TriageSignal s) => _topic is { } topic
+        ? RunAsync(() => TriageSvc.AssignAsync(s.SignalId, topic, _note), "Przypisano temat.")
+        : MissingTopic();
+
+    private Task AssignGroupAsync(TriageGroup g)
+    {
+        if (_topic is not { } topic)
+        {
+            return MissingTopic();
+        }
+
+        var withRule = _createRule && g.RuleDescription is not null;
+        return RunAsync(async () =>
+        {
+            var count = await TriageSvc.AssignGroupAsync(g.Field, g.Value, g.SignalIds, topic, _note, withRule);
+            return $"Przypisano {count} sygnałów{(withRule ? " i utworzono regułę" : "")}.";
+        });
+    }
+
+    private Task DisposeSignalAsync(TriageSignal s, PanelKind kind)
+    {
+        var withRule = _createRule && s.GateRule is not null;
+        return RunAsync(async () =>
+        {
+            var count = kind == PanelKind.Private
+                ? await TriageSvc.MarkPrivateAsync(s.SignalId, withRule)
+                : await TriageSvc.IgnoreAsync(s.SignalId, withRule);
+            var what = kind == PanelKind.Private ? "Usunięto treść" : "Zignorowano";
+            return $"{what}: {count} {(count == 1 ? "sygnał" : "sygnały")}{(withRule ? ", utworzono regułę" : "")}.";
+        });
+    }
+
+    private Task DomainAsync(TriageSignal s) => RunAsync(async () =>
+    {
+        var count = await TriageSvc.MarkDomainBusinessAsync(s.SignalId);
+        return $"Domena {s.Domain} jest teraz służbowa ({count} sygn. oznaczono jako pracę).";
+    });
+
+    private Task MissingTopic()
+    {
+        Show("Wybierz temat.", true);
+        return Task.CompletedTask;
+    }
+
+    private Task RunAsync(Func<Task> action, string success) => RunAsync(async () =>
+    {
+        await action();
+        return success;
+    });
+
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var message = await action();
+            _open = null;
+            Show(message, false);
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    public void Dispose() => Control.Changed -= OnChanged;
+}

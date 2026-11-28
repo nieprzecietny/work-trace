@@ -1,0 +1,117 @@
+@using WorkTrace.App.Workbench
+@inject ITopicCatalog Catalog
+
+@* Searchable topic picker: full paths, non-archived topics, quick creation under a chosen parent. *@
+<span class="topic-picker">
+    <input type="search" class="tp-search" placeholder="szukaj tematu…" aria-label="Szukaj tematu"
+           @bind="_query" @bind:event="oninput" />
+    <select class="tp-select" aria-label="Temat" @bind:get="ValueText" @bind:set="OnSelectedAsync">
+        <option value="">@(Options.Count == 0 ? "(brak pasujących tematów)" : "(wybierz temat)")</option>
+        @foreach (var option in Options)
+        {
+            <option value="@option.Id">@option.Path</option>
+        }
+    </select>
+    @if (AllowCreate)
+    {
+        <button type="button" class="btn btn-small" title="Nowy temat" @onclick="ToggleCreate">@(_creating ? "×" : "+ nowy")</button>
+    }
+    @if (_creating)
+    {
+        <span class="tp-create">
+            <input placeholder="nazwa nowego tematu" aria-label="Nazwa nowego tematu" maxlength="120" @bind="_newName" />
+            <select aria-label="Temat nadrzędny" @bind="_newParent">
+                <option value="">(najwyższy poziom)</option>
+                @foreach (var option in TopicCatalog.Search(Tree, null))
+                {
+                    <option value="@option.Id">@option.Path</option>
+                }
+            </select>
+            <button type="button" class="btn btn-small btn-primary" @onclick="CreateAsync">Utwórz</button>
+        </span>
+    }
+    @if (_error is not null)
+    {
+        <span class="tp-error">@_error</span>
+    }
+</span>
+
+@code {
+    private const int MaxOptions = 300;
+
+    private string? _query;
+    private bool _creating;
+    private string? _newName;
+    private long? _newParent;
+    private string? _error;
+    private TopicTree? _extraTree;
+
+    [Parameter, EditorRequired] public TopicTree Tree { get; set; } = new([]);
+
+    [Parameter] public long? Value { get; set; }
+
+    [Parameter] public EventCallback<long?> ValueChanged { get; set; }
+
+    [Parameter] public bool AllowCreate { get; set; } = true;
+
+    private TopicTree EffectiveTree => _extraTree ?? Tree;
+
+    private string ValueText => Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    private IReadOnlyList<TopicOption> Options
+    {
+        get
+        {
+            var options = TopicCatalog.Search(EffectiveTree, _query, keep: Value, max: MaxOptions);
+            if (Value is { } v && options.All(o => o.Id != v) && EffectiveTree.Find(v) is not null)
+            {
+                return [new TopicOption(v, EffectiveTree.PathOf(v), 0), .. options];
+            }
+
+            return options;
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        // A fresh tree from the page supersedes the one fetched after a quick creation.
+        if (_extraTree is not null && Tree.All.Count >= _extraTree.All.Count)
+        {
+            _extraTree = null;
+        }
+    }
+
+    private async Task OnSelectedAsync(string? text)
+    {
+        long? value = long.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+
+    private void ToggleCreate()
+    {
+        _creating = !_creating;
+        _error = null;
+        _newName = _query;
+        _newParent = Value is { } v ? EffectiveTree.Find(v)?.ParentId ?? v : null;
+    }
+
+    private async Task CreateAsync()
+    {
+        try
+        {
+            var created = await Catalog.CreateAsync(_newName ?? "", _newParent);
+            _extraTree = await Catalog.GetTreeAsync();
+            _creating = false;
+            _error = null;
+            _query = null;
+            _newName = null;
+            Value = created.Id;
+            await ValueChanged.InvokeAsync(created.Id);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

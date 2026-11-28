@@ -1,0 +1,11 @@
+.day-title { font-weight: 400; font-size: .8em; margin-left: .4rem; }
+.now-strip { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; }
+.now-title { font-weight: 600; }
+.state-active { background: #e8f5e9; color: #1b5e20; }
+.state-idle { background: #fff3cd; color: #7a5b00; }
+.state-locked, .state-suspended { background: #e9ecef; color: #444; }
+.state-paused, .state-off { background: #f0f2f4; color: #6a737d; }
+.totals { max-width: 52rem; margin-bottom: .9rem; }
+.totals tr.other td { color: #444; background: #fafbfc; }
+.signal-name { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assign-inline { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; justify-content: flex-end; }

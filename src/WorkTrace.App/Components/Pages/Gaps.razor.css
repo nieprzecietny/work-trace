@@ -1,0 +1,6 @@
+.gaps { margin-bottom: .6rem; }
+.gaps .gap-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.gaps .gap-actions .btn { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gaps tr.is-open td { background: #eef5fe; }
+.gaps tr.panel td { background: #f7faff; border-bottom: 2px solid #9cc3f5; }
+.note { width: 16rem; }

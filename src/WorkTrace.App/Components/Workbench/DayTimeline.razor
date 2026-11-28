@@ -1,0 +1,79 @@
+@using WorkTrace.App.Workbench
+
+@* One lane per thread over the day's working range; plain HTML/CSS, all positions invariant-formatted. *@
+<div class="timeline" role="figure" aria-label="Oś czasu dnia">
+    <div class="tl-row tl-axis">
+        <div class="tl-label"></div>
+        <div class="tl-track">
+            @foreach (var tick in View.Ticks)
+            {
+                <span class="tl-tick" style="left:@Css.Pct(tick.LeftPct)">@tick.Label</span>
+            }
+        </div>
+    </div>
+    <div class="tl-row tl-state-row">
+        <div class="tl-label muted">Stan sesji</div>
+        <div class="tl-track">
+            @foreach (var band in View.States)
+            {
+                <div class="tl-band st-@band.Kind" style="left:@Css.Pct(band.LeftPct);width:@Css.Pct(band.WidthPct)" title="@band.Tooltip"></div>
+            }
+            @foreach (var gap in View.Gaps)
+            {
+                <div class="tl-band st-gap" style="left:@Css.Pct(gap.LeftPct);width:@Css.Pct(gap.WidthPct)" title="@gap.Tooltip"></div>
+            }
+        </div>
+    </div>
+    @foreach (var lane in View.Lanes)
+    {
+        <div class="tl-row">
+            <div class="tl-label" title="@lane.Label">
+                <span class="tl-name @(lane.IsRest ? "muted" : "")">@lane.Label</span>
+                <span class="tl-total">@Fmt.Duration(lane.Total)</span>
+            </div>
+            <div class="tl-track">
+                @foreach (var gap in View.Gaps)
+                {
+                    <div class="tl-gap" style="left:@Css.Pct(gap.LeftPct);width:@Css.Pct(gap.WidthPct)" title="@gap.Tooltip"></div>
+                }
+                @foreach (var seg in lane.Segments)
+                {
+                    <div class="tl-seg @SegClass(seg.Kind) @BucketClass(lane)" style="left:@Css.Pct(seg.LeftPct);width:@Css.Pct(seg.WidthPct)" title="@seg.Tooltip"></div>
+                }
+            </div>
+        </div>
+    }
+    @if (View.Lanes.Count == 0)
+    {
+        <div class="tl-row"><div class="tl-label"></div><div class="tl-track tl-empty muted">Brak zarejestrowanego czasu w tym dniu.</div></div>
+    }
+    <div class="tl-legend small muted">
+        <span><i class="tl-key seg-fg"></i> pierwszy plan</span>
+        <span><i class="tl-key seg-bg"></i> w tle</span>
+        <span><i class="tl-key seg-manual"></i> wpis ręczny</span>
+        <span><i class="tl-key st-gap"></i> luka</span>
+        <span><i class="tl-key st-active"></i> aktywny</span>
+        <span><i class="tl-key st-idle"></i> bezczynny</span>
+        <span><i class="tl-key st-locked"></i> blokada / uśpienie</span>
+        <span><i class="tl-key st-paused"></i> wstrzymany</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TimelineView View { get; set; } = null!;
+
+    private static string SegClass(SliceKind kind) => kind switch
+    {
+        SliceKind.Manual => "seg-manual",
+        SliceKind.Foreground => "seg-fg",
+        _ => "seg-bg",
+    };
+
+    private static string BucketClass(TimelineLane lane) => lane.Bucket switch
+    {
+        AllocationBucket.Unassigned => "b-unassigned",
+        AllocationBucket.Private => "b-private",
+        AllocationBucket.Ignored => "b-ignored",
+        _ => "",
+    };
+}
