@@ -125,7 +125,10 @@ internal static partial class TitleText
         return text.Trim();
     }
 
-    /// <summary>Strips "Administrator: ", "Select "/"Zaznacz " (console selection mode) prefixes.</summary>
+    /// <summary>
+    /// Strips "Administrator: ", "Select "/"Zaznacz " (console selection mode) prefixes and the shell a classic
+    /// console puts in front of the running command ("C:\Windows\system32\cmd.exe - ssh admin@host").
+    /// </summary>
     public static string StripConsolePrefix(string cleanedTitle) => ConsolePrefix().Replace(cleanedTitle, "").Trim();
 
     /// <summary>"name - PuTTY", "name - KiTTY (inactive)" -> name; otherwise null.</summary>
@@ -233,7 +236,9 @@ internal static partial class TitleText
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout)]
     private static partial Regex MoreTabs();
 
-    [GeneratedRegex(@"^(?:Administrator:\s*|(?:Select|Mark|Zaznacz)\s+)+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout)]
+    [GeneratedRegex(
+        @"^(?:Administrator:\s*|(?:Select|Mark|Zaznacz)\s+)*(?:(?:[A-Za-z]:\\(?:[^\\/:*?""<>|\r\n]+\\)*)?[^\\/:*?""<>|\s]+\.exe\s+-\s+)?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout)]
     private static partial Regex ConsolePrefix();
 
     [GeneratedRegex(@"^(?<name>.+?)\s[-–—]\s(?:PuTTY|KiTTY|PuTTYtel)(?:\s\((?:inactive|nieaktywne)\))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout)]

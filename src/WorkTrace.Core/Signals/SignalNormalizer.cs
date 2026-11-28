@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using WorkTrace.Core.Abstractions;
 using WorkTrace.Core.Model;
+using WorkTrace.Core.Privacy;
 
 namespace WorkTrace.Core.Signals;
 
@@ -79,6 +80,17 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
         if (policy.PrivateMode || raw.IsPrivateWindow)
         {
             return Placeholder(raw);
+        }
+
+        // A console or terminal title is often the running command line ("cmd.exe - mysql -u root -pSECRET"),
+        // so every title goes through the redactor before anything below can turn it into a key or a name.
+        if (raw.Title.Length > 0)
+        {
+            var redacted = SecretRedactor.RedactCommandLine(raw.Title);
+            if (!string.Equals(redacted, raw.Title, StringComparison.Ordinal))
+            {
+                raw = raw with { Title = redacted };
+            }
         }
 
         var process = KnownApps.NormalizeProcess(raw.Process);
