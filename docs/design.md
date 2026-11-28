@@ -22,7 +22,7 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 | Source | Content | Notes |
 |---|---|---|
 | Window | process, title | least specific; a browser's Window signal never carries the page title |
-| BrowserTab | tab title, domain of the active tab | Unknown until the domain is allow-listed or the user triages it |
+| BrowserTab | tab title, domain | Unknown until the domain is allow-listed or the user triages it. The address is readable only for the active tab of the foreground window; the collector remembers it per tab, and a tab whose address was never seen is not recorded |
 | TerminalTab | tab title | Windows Terminal tabs, console windows |
 | Rdp | target host | from the mstsc title, command line, .rdp file, TCP endpoint |
 | Ssh | user@host, saved session | PuTTY windows, ssh.exe processes |
@@ -42,7 +42,8 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 4. Marking a signal private scrubs it retroactively (durations survive, content does not). Untriaged Unknown
    signals lose their content after `UnknownRetentionDays`.
 5. Command lines are never stored. Collectors pass every command line through `SecretRedactor.RedactCommandLine`
-   first; the normalizer keeps only parsed host / user / session and drops the rest.
+   first; the normalizer keeps only parsed host / user / session and drops the rest. Window and terminal titles
+   pass through the same redactor, because a console title is often the running command line.
 6. Only attribute keys in `AttrKeys.Persistable` are persisted.
 7. No code logs titles, URLs, paths, hosts or command lines, at any log level.
 

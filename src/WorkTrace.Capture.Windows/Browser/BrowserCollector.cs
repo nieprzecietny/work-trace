@@ -8,7 +8,11 @@ namespace WorkTrace.Capture.Windows.Browser;
 
 /// <summary>
 /// Browser tabs of Chromium browsers (Chrome, Edge, Brave, Vivaldi, Opera) and Firefox, one
-/// <see cref="SignalSource.BrowserTab"/> signal per tab, with the URL of the active tab of the foreground window.
+/// <see cref="SignalSource.BrowserTab"/> signal per tab. The address can only be read for the active tab of the
+/// foreground window; it is remembered per tab (in memory) so the tab keeps the same identity, and stays subject
+/// to the domain privacy rules, after it moves to the background. A tab whose address was never seen is not
+/// reported, with one exception: the focused tab of a window whose address bar could never be read (a browser
+/// that does not expose it), which is reported by title so its time is still accounted for.
 /// Private windows are recognised from the window title (and, as a safety net, from private-only toolbar buttons)
 /// and produce a single content-free signal; their tabs are not read.
 /// UI Automation runs on a dedicated worker with timeouts. Tab lists are cached per window and refreshed at most
@@ -142,7 +146,7 @@ internal sealed class BrowserCollector : ICollector, IDisposable
                 continue;
             }
 
-            signals.AddRange(BuildSignals(window, browser!, state));
+            signals.AddRange(BuildSignals(window, browser!, state, isForeground));
         }
 
         return signals;
@@ -165,7 +169,7 @@ internal sealed class BrowserCollector : ICollector, IDisposable
         IsPrivateWindow = true,
     };
 
-    private static List<RawSignal> BuildSignals(TopLevelWindow window, BrowserInfo browser, WindowState state)
+    internal static List<RawSignal> BuildSignals(TopLevelWindow window, BrowserInfo browser, WindowState state, bool isForeground)
     {
         var derived = BrowserTitles.DeriveActiveTitle(window.Title, browser, state.Profile);
         var names = state.Tabs?.Select(tab => tab.Name).ToList() ?? [];
@@ -185,19 +189,24 @@ internal sealed class BrowserCollector : ICollector, IDisposable
         }
 
         var activeName = substitute ? derived : active >= 0 ? names[active] : "";
-        var url = state.UrlTabName is { } urlTab && urlTab == activeName ? state.Url : null;
-
         var signals = new List<RawSignal>(names.Count);
         for (var i = 0; i < names.Count; i++)
         {
             var isActive = i == active;
             var title = isActive ? activeName : names[i];
+            var url = state.UrlOf(title);
+            if (url is null && !(isActive && isForeground && !state.AddressEverRead))
+            {
+                // Address unknown: without a domain the privacy rules cannot judge the tab, so it is not reported.
+                continue;
+            }
+
             var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [AttrKeys.App] = window.ProcessName,
                 [AttrKeys.WindowClass] = window.ClassName,
             };
-            if (isActive && url is not null)
+            if (url is not null)
             {
                 attributes[AttrKeys.Url] = url;
             }
@@ -217,8 +226,10 @@ internal sealed class BrowserCollector : ICollector, IDisposable
     }
 
     /// <summary>Per-window cache. Holds raw content in memory only.</summary>
-    private sealed class WindowState
+    internal sealed class WindowState
     {
+        private readonly Dictionary<string, string> _knownUrls = new(StringComparer.Ordinal);
+
         public List<UiaTab>? Tabs { get; private set; }
         public long ScannedAt { get; private set; }
         public string? Profile { get; private set; }
@@ -230,12 +241,19 @@ internal sealed class BrowserCollector : ICollector, IDisposable
         /// <summary>A scan saw the window's populated UI tree (tabs or a toolbar) and no private-window indicator.</summary>
         public bool Verified { get; private set; }
 
+        /// <summary>The address bar of this window was read at least once, so a missing address means "not seen yet".</summary>
+        public bool AddressEverRead { get; private set; }
+
+        /// <summary>The address last seen for the tab with this name, or null when it was never the active foreground tab.</summary>
+        public string? UrlOf(string tabName) => _knownUrls.GetValueOrDefault(tabName);
+
         public void Forget()
         {
             Tabs = null;
             Url = null;
             UrlTabName = null;
             Profile = null;
+            _knownUrls.Clear();
         }
 
         public void Apply(TabStripScan scan, TopLevelWindow window, BrowserInfo browser, bool addressRead)
@@ -262,6 +280,17 @@ internal sealed class BrowserCollector : ICollector, IDisposable
 
                 Url = BrowserTitles.NormalizeAddress(scan.Address);
                 UrlTabName = Url is null ? null : active >= 0 ? Tabs[active].Name : derived;
+                if (Url is not null && UrlTabName is { Length: > 0 })
+                {
+                    _knownUrls[UrlTabName] = Url;
+                    AddressEverRead = true;
+                }
+            }
+
+            // Forget addresses of tabs that no longer exist (closed, or navigated to a page with another title).
+            foreach (var name in _knownUrls.Keys.Where(name => name != UrlTabName && !Tabs.Exists(tab => tab.Name == name)).ToList())
+            {
+                _knownUrls.Remove(name);
             }
         }
     }
