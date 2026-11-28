@@ -1,0 +1,172 @@
+@page "/ustawienia"
+@inject ISettingsStore SettingsStore
+@inject IAutostart Autostart
+@inject IAppControl Control
+@inject AppMode Mode
+@inject WorkTrace.App.Hosting.DashboardEndpoint Endpoint
+
+<PageTitle>Ustawienia – WorkTrace</PageTitle>
+
+<h1>Ustawienia</h1>
+
+@if (_errors.Count > 0)
+{
+    <div class="alert alert-error">
+        <ul>@foreach (var error in _errors) { <li>@error</li> }</ul>
+    </div>
+}
+else if (_saved)
+{
+    <div class="alert alert-ok">Zapisano ustawienia.</div>
+}
+
+@if (_form is { } f)
+{
+    <div class="settings">
+        <section class="card">
+            <h2>Podział czasu</h2>
+            <div class="form-grid">
+                <label>Waga pierwszego planu [%] <input type="number" min="0" max="100" @bind="f.ForegroundWeightPercent" /></label>
+                <label>Zanik wątku w tle [min] <input type="number" min="1" @bind="f.DecayMinutes" /></label>
+                <label>Minimalne dotknięcie [s] <input type="number" min="0" @bind="f.MinTouchSeconds" /></label>
+                <label>Próg bezczynności [s] <input type="number" min="30" @bind="f.IdleThresholdSeconds" /></label>
+                <label>Minimalna luka [min] <input type="number" min="1" @bind="f.MinGapMinutes" /></label>
+                <label>
+                    Domyślny tryb raportu
+                    <select @bind="f.DefaultMode">
+                        @foreach (var mode in Enum.GetValues<AllocationMode>())
+                        {
+                            <option value="@mode">@Fmt.Mode(mode)</option>
+                        }
+                    </select>
+                </label>
+                <label>Zaokrąglenie w raportach [min] <input type="number" min="0" @bind="f.RoundingMinutes" /></label>
+                <label class="check wide"><input type="checkbox" @bind="f.PrivateForegroundReleasesShare" /> Prywatny pierwszy plan oddaje czas wątkom w tle</label>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Stoper ręczny i przypięcia</h2>
+            <div class="form-grid">
+                <label>Skrót klawiszowy stopera <input @bind="f.ManualTimerHotkey" placeholder="Ctrl+Alt+T" /></label>
+                <label>Maksymalny czas stopera [h] <input type="number" min="1" max="24" @bind="f.ManualTimerMaxHours" /></label>
+                <label>Przypomnienie o stoperze po [min] <input type="number" min="0" @bind="f.ManualTimerReminderMinutes" /></label>
+                <label>Przypięcie wygasa po [min] (0 = nigdy) <input type="number" min="0" @bind="f.PinMaxMinutes" /></label>
+                <label class="wide">Rodzaje czynności (po przecinku) <input @bind="f.Activities" /></label>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Klasyfikacja i nauka</h2>
+            <div class="form-grid">
+                <label>Próg automatycznego przypisania [%] <input type="number" min="1" max="100" @bind="f.ModelAutoThresholdPercent" /></label>
+                <label>Próg sugestii [%] <input type="number" min="1" max="100" @bind="f.ModelSuggestThresholdPercent" /></label>
+                <label>Minimum przykładów na temat <input type="number" min="1" @bind="f.ModelMinExamplesPerTopic" /></label>
+                <label>Minimalne wsparcie wykrytej reguły <input type="number" min="1" @bind="f.RuleMiningMinSupport" /></label>
+                <label>Minimalna czystość wykrytej reguły [%] <input type="number" min="50" max="100" @bind="f.RuleMiningMinPurityPercent" /></label>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Prywatność</h2>
+            <div class="form-grid">
+                <label>Nieoznaczone nieznane sygnały tracą treść po [dni] <input type="number" min="1" @bind="f.UnknownRetentionDays" /></label>
+                <label class="check"><input type="checkbox" @bind="f.PrivateMode" /> Tryb prywatny (wszystko jako „prywatne”)</label>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Rejestrowanie</h2>
+            <div class="form-grid">
+                <label>Takt [s] <input type="number" min="1" @bind="f.TickSeconds" /></label>
+                <label>Maksymalna przerwa między odczytami [s] <input type="number" min="5" @bind="f.MaxSnapshotGapSeconds" /></label>
+            </div>
+            <div class="collectors">
+                <span>Źródła sygnałów:</span>
+                @foreach (var (name, label) in SettingsForm.KnownCollectors)
+                {
+                    <label class="check">
+                        <input type="checkbox" checked="@f.IsCollectorEnabled(name)" @onchange="e => f.SetCollectorEnabled(name, e.Value is true)" /> @label
+                    </label>
+                }
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>System</h2>
+            <div class="form-grid">
+                <label class="check">
+                    <input type="checkbox" @bind="f.Autostart" /> Uruchamiaj przy logowaniu
+                    @if (Mode.IsDemo) { <span class="muted small"> (tryb demo: rejestr nie jest zmieniany)</span> }
+                </label>
+                <label>Port panelu (0 = automatyczny) <input type="number" min="0" max="65535" @bind="f.DashboardPort" /></label>
+            </div>
+            <p class="muted small">Panel działa pod adresem @Endpoint.BaseUrl. Zmiana portu obowiązuje po ponownym uruchomieniu.</p>
+        </section>
+
+        <div class="toolbar">
+            <button class="btn btn-primary" @onclick="SaveAsync">Zapisz ustawienia</button>
+            <button class="btn" @onclick="LoadAsync">Przywróć zapisane</button>
+            <button class="btn" @onclick="Defaults">Wartości domyślne</button>
+        </div>
+    </div>
+}
+
+@code {
+    private SettingsForm? _form;
+    private IReadOnlyList<string> _errors = [];
+    private bool _saved;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var settings = await SettingsStore.GetAsync();
+        _form = SettingsForm.From(settings);
+        _errors = [];
+        _saved = false;
+    }
+
+    private void Defaults()
+    {
+        var current = _form?.ToSettings() ?? new TrackerSettings();
+        // Keep machine-specific values; reset the rest.
+        _form = SettingsForm.From(new TrackerSettings { DashboardPort = current.DashboardPort, Autostart = current.Autostart, PrivateMode = current.PrivateMode });
+        _errors = [];
+        _saved = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is null)
+        {
+            return;
+        }
+
+        _saved = false;
+        _errors = _form.Validate();
+        if (_errors.Count > 0)
+        {
+            return;
+        }
+
+        var settings = _form.ToSettings();
+        try
+        {
+            if (Autostart.IsEnabled != settings.Autostart)
+            {
+                Autostart.SetEnabled(settings.Autostart);
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException)
+        {
+            _errors = ["Nie udało się zmienić autostartu: " + ex.Message];
+            return;
+        }
+
+        await SettingsStore.SaveAsync(settings);
+        await Control.NotifyChangedAsync(AppChange.Settings | AppChange.PrivateMode);
+        _form = SettingsForm.From(settings);
+        _saved = true;
+    }
+}

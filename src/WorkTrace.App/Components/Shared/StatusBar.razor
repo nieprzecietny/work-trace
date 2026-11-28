@@ -1,0 +1,60 @@
+@implements IDisposable
+@inject IAppControl Control
+@inject ITopicStore TopicStore
+
+<header class="statusbar">
+    @if (_status.IsDemo)
+    {
+        <span class="badge badge-demo" title="Dane przykładowe w pamięci, nic nie jest zapisywane">TRYB DEMO</span>
+    }
+    @if (_status.RunningTimer is { } running)
+    {
+        <span class="badge badge-timer">Stoper: @_runningPath od @Fmt.Time(running.StartUtc)@(running.Activity is { } a ? $" ({a})" : "")</span>
+        <button class="btn btn-small" @onclick="StopAsync">Zatrzymaj</button>
+    }
+    @if (_status.IsPaused)
+    {
+        <span class="badge badge-pause">@(_status.PausedUntilUtc is { } until ? $"Pauza do {Fmt.Time(until)}" : "Pauza do odwołania")</span>
+        <button class="btn btn-small" @onclick="ResumeAsync">Wznów</button>
+    }
+    @if (_status.PrivateMode)
+    {
+        <span class="badge badge-private">Tryb prywatny</span>
+    }
+    @if (_status.ActivePins.Count > 0)
+    {
+        <span class="badge" title="Czekam na to">Przypięte: @_pinNames</span>
+    }
+</header>
+
+@code {
+    private AppStatus _status = AppStatus.Initial(false);
+    private string _runningPath = "";
+    private string _pinNames = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Control.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = Control.Status;
+        var tree = new TopicTree(await TopicStore.GetAllAsync());
+        _runningPath = _status.RunningTimer?.TopicId is { } id ? tree.PathOf(id) : "(bez tematu)";
+        _pinNames = string.Join(", ", _status.ActivePins.Select(p => tree.Find(p.TopicId)?.Name ?? "?"));
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private Task StopAsync() => Control.StopTimerAsync();
+
+    private Task ResumeAsync() => Control.ResumeAsync();
+
+    public void Dispose() => Control.Changed -= OnChanged;
+}

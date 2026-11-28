@@ -13,7 +13,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- HttpContext and friends for the security middleware tests. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="WorkTrace.Core.Model.MatchType" Alias="MatchType" />
   </ItemGroup>
 
   <ItemGroup>

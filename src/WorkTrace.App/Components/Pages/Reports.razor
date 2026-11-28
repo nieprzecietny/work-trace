@@ -1,0 +1,261 @@
+@page "/raporty"
+@inject IReportService ReportService
+@inject ISettingsStore SettingsStore
+@inject IClock Clock
+
+<PageTitle>Raporty – WorkTrace</PageTitle>
+
+<h1>Raporty</h1>
+
+<div class="card">
+    <div class="form-row">
+        <label>Od <input type="date" value="@_from.ToString("yyyy-MM-dd")" @onchange="e => SetDateAsync(e, true)" /></label>
+        <label>Do <input type="date" value="@_to.ToString("yyyy-MM-dd")" @onchange="e => SetDateAsync(e, false)" /></label>
+        <span class="presets">
+            <button class="btn btn-small" @onclick="() => PresetAsync(Preset.Today)">Dziś</button>
+            <button class="btn btn-small" @onclick="() => PresetAsync(Preset.ThisWeek)">Ten tydzień</button>
+            <button class="btn btn-small" @onclick="() => PresetAsync(Preset.ThisMonth)">Ten miesiąc</button>
+            <button class="btn btn-small" @onclick="() => PresetAsync(Preset.PreviousMonth)">Poprzedni miesiąc</button>
+        </span>
+    </div>
+    <div class="form-row">
+        <label>
+            Podział czasu
+            <select value="@_mode" @onchange="SetModeAsync">
+                @foreach (var mode in Enum.GetValues<AllocationMode>())
+                {
+                    <option value="@mode">@Fmt.Mode(mode)@(mode == _settings.DefaultMode ? " – domyślny" : "")</option>
+                }
+            </select>
+        </label>
+        <label>
+            Zaokrąglenie
+            <select value="@_rounding" @onchange="SetRoundingAsync">
+                @foreach (var minutes in RoundingSteps)
+                {
+                    <option value="@minutes">@(minutes == 0 ? "brak" : $"{minutes} min")</option>
+                }
+            </select>
+        </label>
+        <label class="check"><input type="checkbox" checked="@_roundUp" @onchange="SetRoundUpAsync" /> w górę</label>
+        <span class="spacer"></span>
+        @if (_report is not null)
+        {
+            <a class="btn" href="@ReportEndpoints.Url("csv", _report.Request)" download data-enhance-nav="false">Eksport CSV</a>
+            <a class="btn" href="@ReportEndpoints.Url("xlsx", _report.Request)" download data-enhance-nav="false">Eksport XLSX</a>
+        }
+    </div>
+    <p class="muted small">Zaokrąglenie dotyczy czasu tematu w danym dniu. Eksport zawiera wyłącznie sumy tematów, bez treści sygnałów.</p>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_report is { } report)
+{
+    <div class="summary">
+        <span>Tematy razem: <b>@Fmt.Duration(report.TopicTotal)</b></span>
+        <span>Rozliczalne: <b>@Fmt.Duration(report.BillableTotal)</b></span>
+        <span class="muted">@Fmt.Mode(report.Request.Mode)</span>
+    </div>
+
+    <div class="table-wrap">
+        <table class="grid report">
+            <thead>
+                <tr>
+                    <th class="sticky">Temat</th>
+                    @foreach (var day in report.Days)
+                    {
+                        <th class="num @(IsWeekend(day) ? "weekend" : "")">@Fmt.Day(day)</th>
+                    }
+                    <th class="num">Suma</th>
+                    <th class="num" title="W tym z wpisów ręcznych">Ręcznie</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in report.TopicRows)
+                {
+                    <tr class="depth-@Math.Min(row.Depth, 3) @(row.Billable ? "" : "nonbillable")">
+                        <td class="sticky" style="padding-left:@(0.5 + row.Depth * 1.2)rem">
+                            <span class="swatch" style="background:@(row.Color ?? "transparent")"></span>@row.Name
+                            @if (row.Code is { } topicCode) { <span class="muted small"> @topicCode</span> }
+                        </td>
+                        @foreach (var (value, i) in row.Days.Select((v, i) => (v, i)))
+                        {
+                            <td class="num @(IsWeekend(report.Days[i]) ? "weekend" : "")">@Fmt.DurationOrBlank(value)</td>
+                        }
+                        <td class="num strong">@Fmt.Duration(row.Total)</td>
+                        <td class="num muted">@Fmt.DurationOrBlank(row.Manual)</td>
+                    </tr>
+                }
+                @if (report.TopicRows.Count == 0)
+                {
+                    <tr><td colspan="@(report.Days.Count + 3)" class="muted">Brak czasu przypisanego do tematów w tym okresie.</td></tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="total">
+                    <td class="sticky">Razem tematy</td>
+                    @foreach (var (value, i) in report.DayTotals.Select((v, i) => (v, i)))
+                    {
+                        <td class="num @(IsWeekend(report.Days[i]) ? "weekend" : "")">@Fmt.DurationOrBlank(value)</td>
+                    }
+                    <td class="num">@Fmt.Duration(report.TopicTotal)</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <h2>Poza tematami</h2>
+    <div class="table-wrap">
+        <table class="grid report">
+            <thead>
+                <tr>
+                    <th class="sticky">Rodzaj</th>
+                    @foreach (var day in report.Days)
+                    {
+                        <th class="num @(IsWeekend(day) ? "weekend" : "")">@Fmt.Day(day)</th>
+                    }
+                    <th class="num">Suma</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in report.OtherRows)
+                {
+                    <tr class="other-@row.Bucket.ToString().ToLowerInvariant()">
+                        <td class="sticky">@row.Name</td>
+                        @foreach (var (value, i) in row.Days.Select((v, i) => (v, i)))
+                        {
+                            <td class="num @(IsWeekend(report.Days[i]) ? "weekend" : "")">@Fmt.DurationOrBlank(value)</td>
+                        }
+                        <td class="num strong">@Fmt.Duration(row.Total)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small">Nieprzypisane czeka na oznaczenie; prywatne i ignorowane nie są rozliczane.</p>
+}
+
+@code {
+    private static readonly int[] RoundingSteps = [0, 5, 6, 10, 15, 30, 60];
+
+    private enum Preset { Today, ThisWeek, ThisMonth, PreviousMonth }
+
+    private TrackerSettings _settings = new();
+    private DateOnly _from;
+    private DateOnly _to;
+    private AllocationMode _mode;
+    private int _rounding;
+    private bool _roundUp;
+    private Report? _report;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await SettingsStore.GetAsync();
+        _mode = _settings.DefaultMode;
+        _rounding = _settings.RoundingMinutes;
+        if (!RoundingSteps.Contains(_rounding))
+        {
+            _rounding = 0;
+        }
+
+        ApplyPreset(Preset.ThisWeek);
+        await LoadAsync();
+    }
+
+    private DateOnly Today => Fmt.LocalDay(Clock.UtcNow, ReportService.Zone);
+
+    private static bool IsWeekend(DateOnly day) => day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+
+    private void ApplyPreset(Preset preset)
+    {
+        var today = Today;
+        switch (preset)
+        {
+            case Preset.Today:
+                _from = _to = today;
+                break;
+            case Preset.ThisWeek:
+                _from = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+                _to = _from.AddDays(6);
+                break;
+            case Preset.ThisMonth:
+                _from = new DateOnly(today.Year, today.Month, 1);
+                _to = _from.AddMonths(1).AddDays(-1);
+                break;
+            case Preset.PreviousMonth:
+                _from = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+                _to = _from.AddMonths(1).AddDays(-1);
+                break;
+        }
+    }
+
+    private async Task PresetAsync(Preset preset)
+    {
+        ApplyPreset(preset);
+        await LoadAsync();
+    }
+
+    private async Task SetDateAsync(ChangeEventArgs e, bool isFrom)
+    {
+        if (!DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out var day))
+        {
+            return;
+        }
+
+        if (isFrom)
+        {
+            _from = day;
+            if (_to < _from) _to = _from;
+        }
+        else
+        {
+            _to = day;
+            if (_from > _to) _from = _to;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task SetModeAsync(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<AllocationMode>(e.Value?.ToString(), out var mode))
+        {
+            _mode = mode;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SetRoundingAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var minutes))
+        {
+            _rounding = minutes;
+            await LoadAsync();
+        }
+    }
+
+    private async Task SetRoundUpAsync(ChangeEventArgs e)
+    {
+        _roundUp = e.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_to.DayNumber - _from.DayNumber > 366)
+        {
+            _error = "Zakres raportu może obejmować najwyżej rok.";
+            _report = null;
+            return;
+        }
+
+        _error = null;
+        _report = await ReportService.BuildAsync(new ReportRequest(_from, _to, _mode, new RoundingRule(_rounding, _roundUp)));
+    }
+}

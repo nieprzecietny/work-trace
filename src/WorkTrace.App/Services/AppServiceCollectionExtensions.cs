@@ -1,0 +1,20 @@
+using WorkTrace.App.Reports;
+
+namespace WorkTrace.App.Services;
+
+public static class AppServiceCollectionExtensions
+{
+    /// <summary>
+    /// App-level services on top of the stores and engines: <see cref="IAppControl"/> and <see cref="IReportService"/>.
+    /// Requires every store interface, <c>IAllocationEngine</c>, <c>IAllocationSummarizer</c>, <c>IRuleMatcher</c>,
+    /// <c>IClock</c> and <see cref="IAutostart"/> to be registered.
+    /// </summary>
+    public static IServiceCollection AddWorkTraceAppServices(this IServiceCollection services)
+    {
+        services.AddSingleton<AppControlService>();
+        services.AddSingleton<IAppControl>(sp => sp.GetRequiredService<AppControlService>());
+        services.AddSingleton<IReportService, ReportService>();
+        services.AddSingleton<TopicReferences>();
+        return services;
+    }
+}

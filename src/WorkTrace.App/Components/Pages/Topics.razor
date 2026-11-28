@@ -1,0 +1,199 @@
+@page "/tematy"
+@inject ITopicStore TopicStore
+@inject TopicReferences References
+@inject IAppControl Control
+
+<PageTitle>Tematy – WorkTrace</PageTitle>
+
+<h1>Tematy</h1>
+<p class="muted">Drzewo rozliczeń: klient → projekt → zadanie. Temat używany w regułach, etykietach lub wpisach można tylko zarchiwizować.</p>
+
+<div class="toolbar">
+    <button class="btn btn-primary" @onclick="() => BeginCreate(null)">Nowy temat główny</button>
+    <label class="check"><input type="checkbox" @bind="_showArchived" /> Pokaż zarchiwizowane</label>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+@if (_edit is not null)
+{
+    <div class="card editor">
+        <h2>@(_edit.Id == 0 ? "Nowy temat" : "Edycja tematu")</h2>
+        <div class="form-grid">
+            <label>Nazwa <input @bind="_edit.Name" maxlength="120" /></label>
+            <label>
+                Nadrzędny
+                <select @bind="_edit.ParentId">
+                    <option value="">(temat główny)</option>
+                    @foreach (var (topic, depth) in _tree.Flatten(t => !t.Archived || t.Id == _edit.ParentId))
+                    {
+                        if (_edit.Id != 0 && _forbiddenParents.Contains(topic.Id))
+                        {
+                            continue;
+                        }
+                        <option value="@topic.Id">@Indent(depth)@topic.Name</option>
+                    }
+                </select>
+            </label>
+            <label>Kod (eksport) <input @bind="_edit.Code" maxlength="40" /></label>
+            <label>Zanik w tle [min] <input type="number" min="1" max="1440" @bind="_edit.DecayMinutes" placeholder="globalny" /></label>
+            <label>Kolor
+                <span class="row">
+                    <input type="color" @bind="_edit.Color" />
+                    <button class="btn btn-small" @onclick="() => _edit.Color = null">bez koloru</button>
+                </span>
+            </label>
+            <label class="check"><input type="checkbox" @bind="_edit.Billable" /> Rozliczalny</label>
+            <label class="wide">Notatki <textarea rows="2" @bind="_edit.Notes"></textarea></label>
+        </div>
+        <div class="toolbar">
+            <button class="btn btn-primary" @onclick="SaveAsync">Zapisz</button>
+            <button class="btn" @onclick="() => _edit = null">Anuluj</button>
+        </div>
+    </div>
+}
+
+<table class="grid">
+    <thead>
+        <tr><th>Nazwa</th><th>Kod</th><th>Rozliczalny</th><th>Zanik</th><th>Notatki</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var (topic, depth) in _tree.Flatten(t => _showArchived || !t.Archived))
+        {
+            var referenced = _referenced.Contains(topic.Id);
+            <tr class="@(topic.Archived ? "archived" : "")">
+                <td style="padding-left:@(0.5 + depth * 1.4)rem">
+                    <span class="swatch" style="background:@(topic.Color ?? "transparent")"></span>
+                    <span class="@(depth == 0 ? "strong" : "")">@topic.Name</span>
+                    @if (topic.Archived) { <span class="badge">archiwum</span> }
+                </td>
+                <td>@topic.Code</td>
+                <td>@(topic.Billable ? "tak" : "nie")</td>
+                <td>@(topic.DecayMinutes is { } d ? $"{d} min" : "")</td>
+                <td class="notes">@topic.Notes</td>
+                <td class="actions">
+                    <button class="btn btn-small" @onclick="() => BeginEdit(topic)">Edytuj</button>
+                    <button class="btn btn-small" @onclick="() => BeginCreate(topic.Id)" disabled="@topic.Archived">+ podtemat</button>
+                    <button class="btn btn-small" @onclick="() => ToggleArchiveAsync(topic)">@(topic.Archived ? "Przywróć" : "Archiwizuj")</button>
+                    @if (_confirmDelete == topic.Id)
+                    {
+                        <button class="btn btn-small btn-danger" @onclick="() => DeleteAsync(topic)">Potwierdź</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-small" disabled="@referenced" title="@(referenced ? "Temat jest używany – można go tylko zarchiwizować" : "")"
+                                @onclick="() => _confirmDelete = topic.Id">Usuń</button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private TopicTree _tree = new([]);
+    private IReadOnlySet<long> _referenced = new HashSet<long>();
+    private IReadOnlySet<long> _forbiddenParents = new HashSet<long>();
+    private bool _showArchived;
+    private TopicForm? _edit;
+    private long? _confirmDelete;
+    private string? _message;
+    private bool _messageIsError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _tree = new TopicTree(await TopicStore.GetAllAsync());
+        _referenced = await References.GetReferencedAsync();
+    }
+
+    private static string Indent(int depth) => new('\u00A0', depth * 3);
+
+    private void BeginCreate(long? parentId)
+    {
+        _confirmDelete = null;
+        _message = null;
+        var parent = _tree.Find(parentId);
+        _edit = new TopicForm { ParentId = parentId, Billable = parent?.Billable ?? true };
+        _forbiddenParents = new HashSet<long>();
+    }
+
+    private void BeginEdit(Topic topic)
+    {
+        _confirmDelete = null;
+        _message = null;
+        _edit = TopicForm.From(topic);
+        _forbiddenParents = _tree.SubtreeOf(topic.Id);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_edit is null)
+        {
+            return;
+        }
+
+        if (_edit.Validate(_tree) is { } error)
+        {
+            Show(error, true);
+            return;
+        }
+
+        try
+        {
+            if (_edit.Id == 0)
+            {
+                await TopicStore.CreateAsync(_edit.ToTopic(null));
+                Show($"Dodano temat „{_edit.Name.Trim()}”.", false);
+            }
+            else
+            {
+                await TopicStore.UpdateAsync(_edit.ToTopic(_tree.Find(_edit.Id)));
+                Show($"Zapisano temat „{_edit.Name.Trim()}”.", false);
+            }
+
+            _edit = null;
+            await Control.NotifyChangedAsync(AppChange.Data);
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+    }
+
+    private async Task ToggleArchiveAsync(Topic topic)
+    {
+        await TopicStore.UpdateAsync(topic with { Archived = !topic.Archived });
+        Show(topic.Archived ? $"Przywrócono „{topic.Name}”." : $"Zarchiwizowano „{topic.Name}”.", false);
+        await Control.NotifyChangedAsync(AppChange.Data);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Topic topic)
+    {
+        _confirmDelete = null;
+        try
+        {
+            await TopicStore.DeleteAsync(topic.Id);
+            Show($"Usunięto „{topic.Name}”.", false);
+            await Control.NotifyChangedAsync(AppChange.Data);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+
+        await LoadAsync();
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+}

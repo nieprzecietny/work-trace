@@ -1,9 +1,30 @@
 ﻿@inherits LayoutComponentBase
 
-@Body
+<div class="shell">
+    <nav class="sidebar">
+        <div class="brand">WorkTrace</div>
+        <NavLink href="" Match="NavLinkMatch.All">Dziś</NavLink>
+        <NavLink href="do-oznaczenia">Do oznaczenia</NavLink>
+        <NavLink href="sugestie">Sugestie</NavLink>
+        <NavLink href="luki">Luki</NavLink>
+        <div class="nav-sep"></div>
+        <NavLink href="wpisy">Wpisy ręczne</NavLink>
+        <NavLink href="tematy">Tematy</NavLink>
+        <NavLink href="reguly">Reguły</NavLink>
+        <NavLink href="raporty">Raporty</NavLink>
+        <div class="nav-sep"></div>
+        <NavLink href="ustawienia">Ustawienia</NavLink>
+    </nav>
+    <div class="main">
+        <StatusBar />
+        <main class="content">
+            @Body
+        </main>
+    </div>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Wystąpił nieoczekiwany błąd.
+    <a href="." class="reload">Odśwież</a>
     <span class="dismiss">🗙</span>
 </div>

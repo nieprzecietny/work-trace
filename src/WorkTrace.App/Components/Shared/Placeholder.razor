@@ -1,0 +1,13 @@
+<PageTitle>@Title – WorkTrace</PageTitle>
+
+<h1>@Title</h1>
+<div class="card muted">
+    <p>@Description</p>
+    <p>Ten widok powstanie w fazie integracji.</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string Description { get; set; } = "";
+}
