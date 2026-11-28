@@ -23,12 +23,32 @@ public sealed class SingleInstance : IDisposable
 
     public bool IsFirst => _owned;
 
-    public static SingleInstance Acquire(bool demo)
+    /// <param name="demo">Demo instances never collide with the real tracker.</param>
+    /// <param name="demoPort">
+    /// Demo only: a fixed port makes the instance unique per port, so several demo runs on different ports can live
+    /// side by side. Ignored in real mode (one instance per user).
+    /// </param>
+    public static SingleInstance Acquire(bool demo, int? demoPort = null)
     {
-        var scope = UserScope() + (demo ? ".demo" : "");
-        var mutex = new Mutex(initiallyOwned: true, $@"Local\WorkTrace.App.{scope}", out var createdNew);
-        var activate = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\WorkTrace.App.{scope}.activate");
+        var name = $@"Local\WorkTrace.App.{ScopeOf(demo, demoPort)}";
+        var mutex = new Mutex(initiallyOwned: true, name, out var createdNew);
+        var activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".activate");
         return new SingleInstance(mutex, activate, createdNew);
+    }
+
+    internal static string ScopeOf(bool demo, int? demoPort)
+    {
+        var scope = UserScope();
+        if (demo)
+        {
+            scope += ".demo";
+            if (demoPort is { } port)
+            {
+                scope += "." + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        return scope;
     }
 
     /// <summary>Asks the running instance to open its dashboard.</summary>

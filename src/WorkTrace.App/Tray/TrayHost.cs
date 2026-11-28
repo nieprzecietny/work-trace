@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using WorkTrace.App.Hosting;
+using WorkTrace.App.Runtime;
 using WorkTrace.App.Services;
 using WorkTrace.Core.Abstractions;
 using WorkTrace.Core.Model;
@@ -25,6 +26,11 @@ public sealed class TrayHost(
     private readonly IAppControl? _control = services.GetService<IAppControl>();
     private readonly ITopicStore? _topics = services.GetService<ITopicStore>();
     private readonly ISettingsStore? _settings = services.GetService<ISettingsStore>();
+    private readonly IManualEntryStore? _manual = services.GetService<IManualEntryStore>();
+    private readonly CaptureEngine? _capture = services.GetService<CaptureEngine>();
+    private readonly PromptPlanner _planner = new();
+    private GapPromptForm? _gapPrompt;
+    private Action? _balloonClick;
 
     private Thread? _thread;
     private WinForms.Control? _invoker;
@@ -55,6 +61,11 @@ public sealed class TrayHost(
         if (_control is not null)
         {
             _control.Changed -= OnChanged;
+        }
+
+        if (_capture is not null)
+        {
+            _capture.Ticked -= OnCaptureTick;
         }
 
         Post(WinForms.Application.ExitThread);
@@ -116,6 +127,13 @@ public sealed class TrayHost(
             };
             _icon = icon;
             icon.DoubleClick += (_, _) => OpenDashboard();
+            icon.BalloonTipClicked += (_, _) =>
+            {
+                var click = _balloonClick;
+                _balloonClick = null;
+                click?.Invoke();
+            };
+            icon.BalloonTipClosed += (_, _) => _balloonClick = null;
             UpdateIcon();
 
             if (_control is not null)
@@ -124,6 +142,11 @@ public sealed class TrayHost(
                 _hotkeyWindow = hotkeys;
                 hotkeys.Pressed += (_, _) => ShowQuickPick();
                 _control.Changed += OnChanged;
+                if (_capture is not null)
+                {
+                    _capture.Ticked += OnCaptureTick;
+                }
+
                 _ = RefreshAsync(registerHotkey: true);
 
                 ready.TrySetResult();
@@ -147,6 +170,86 @@ public sealed class TrayHost(
 
     private void OnChanged(object? sender, AppChangedEventArgs e) =>
         Post(() => _ = RefreshAsync(registerHotkey: e.Change.HasFlag(AppChange.Settings)));
+
+    /// <summary>On the capture thread: decide the prompts, then show them on the UI thread.</summary>
+    private void OnCaptureTick(object? sender, CaptureTick tick)
+    {
+        if (_control is null)
+        {
+            return;
+        }
+
+        var decision = _planner.Observe(tick, _control.Status);
+        if (decision.RemindTimer is { } running)
+        {
+            var name = _control.Status.RunningTopic?.Name ?? "(bez tematu)";
+            Post(() => ShowTimerReminder(running, name));
+        }
+
+        if (decision.Gap is { } gap && _manual is not null)
+        {
+            _ = OfferGapAsync(gap);
+        }
+    }
+
+    private void ShowTimerReminder(ManualEntry running, string topicName)
+    {
+        if (_icon is null)
+        {
+            return;
+        }
+
+        _balloonClick = ShowQuickPick;
+        _icon.ShowBalloonTip(10000, "WorkTrace", $"Stoper nadal działa: {topicName} (od {Fmt.Time(running.StartUtc)}). Zatrzymać?", WinForms.ToolTipIcon.Info);
+    }
+
+    private async Task OfferGapAsync(GapCandidate gap)
+    {
+        try
+        {
+            if (_control is null || _manual is null || _control.IsPausedAt(gap.EndUtc) || !await GapPrompts.IsUncoveredAsync(_manual, gap))
+            {
+                return;
+            }
+
+            var recent = await _control.GetRecentTopicsAsync(GapPromptForm.MaxTopics);
+            Post(() => ShowGapPrompt(gap, recent));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(new EventId(400, "GapPromptFailed:" + ex.GetType().Name), "Gap prompt failed: {Error}", ex.GetType().Name);
+        }
+    }
+
+    private void ShowGapPrompt(GapCandidate gap, IReadOnlyList<Topic> recent)
+    {
+        if (_control is null || _manual is null)
+        {
+            return;
+        }
+
+        if (_gapPrompt is { IsDisposed: false } old)
+        {
+            // The older gap stays on the Luki page.
+            old.Close();
+        }
+
+        var control = _control;
+        var manual = _manual;
+        var topics = recent.Select(t => (t, _tree.PathOf(t.Id))).ToList();
+        var form = new GapPromptForm(gap, topics, topicId => GapPrompts.ResolveAsync(manual, control, gap, topicId));
+        form.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_gapPrompt, form))
+            {
+                _gapPrompt = null;
+            }
+
+            form.Dispose();
+        };
+        _gapPrompt = form;
+        form.Show();
+    }
 
     /// <summary>On the UI thread: reload recent topics, the topic tree and the hotkey, then repaint the icon.</summary>
     private async Task RefreshAsync(bool registerHotkey)
@@ -406,6 +509,7 @@ public sealed class TrayHost(
 
     private void Balloon(string message)
     {
+        _balloonClick = null;
         _icon?.ShowBalloonTip(5000, "WorkTrace", message, WinForms.ToolTipIcon.Warning);
     }
 }

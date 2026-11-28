@@ -4,6 +4,8 @@
 @inject IAppControl Control
 @inject AppMode Mode
 @inject WorkTrace.App.Hosting.DashboardEndpoint Endpoint
+@inject WorkTrace.App.Runtime.RuntimeInfo Runtime
+@inject IServiceProvider Services
 
 <PageTitle>Ustawienia – WorkTrace</PageTitle>
 
@@ -111,6 +113,51 @@ else if (_saved)
         </div>
     </div>
 }
+
+<section class="card diagnostics">
+    <h2>Diagnostyka</h2>
+    @if (Runtime.IsElevated)
+    {
+        <div class="alert alert-error">Aplikacja działa z uprawnieniami administratora: Office poda tylko tytuły dokumentów, bez ścieżek.</div>
+    }
+    <div class="form-grid">
+        <div>Katalog danych: <code>@Runtime.DataDirectory</code>@if (Runtime.IsDemo) { <span class="muted small"> (tymczasowy katalog demo, usuwany przy zamknięciu)</span> }</div>
+        <div>
+            Model:
+            @if (Services.GetService<ITopicClassifier>()?.Info is { } info)
+            {
+                <span>wytrenowany @Fmt.DateTime(info.TrainedUtc), przykładów: @info.Examples, tematów: @info.Topics@if (info.CrossValidatedAccuracy is { } accuracy) { <span>, trafność (walidacja krzyżowa): @accuracy.ToString("P0", Fmt.Pl)</span> }</span>
+            }
+            else
+            {
+                <span class="muted">brak (za mało oznaczonych przykładów)</span>
+            }
+        </div>
+    </div>
+    @if (!Runtime.IsDemo)
+    {
+        <h3>Źródła sygnałów</h3>
+        <table class="table small">
+            <thead>
+                <tr><th>Źródło</th><th>Stan</th><th>Ostatni odczyt</th><th>Czas</th><th>Sygnały</th><th>Odczyty / błędy</th><th>Ostatni błąd</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var h in Runtime.CollectorHealth())
+                {
+                    <tr>
+                        <td>@h.Name</td>
+                        <td>@(!h.Enabled ? "wyłączone" : h.IsStale ? "brak aktualnych danych" : "działa")</td>
+                        <td>@(h.LastRunUtc is { } run ? Fmt.Time(run) : "–")</td>
+                        <td>@(h.LastDuration is { } d ? $"{d.TotalMilliseconds:F0} ms" : "–")</td>
+                        <td>@h.LastSignalCount</td>
+                        <td>@h.Runs / @h.Failures</td>
+                        <td>@(h.LastFailure is { } failure ? $"{(failure == "TimeoutException" ? "przekroczony czas" : failure)} ({(h.LastFailureUtc is { } fa ? Fmt.Time(fa) : "")})" : "–")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
 
 @code {
     private SettingsForm? _form;

@@ -138,14 +138,18 @@ public sealed class FormTests
             ForegroundOnlyShare = 1,
         };
 
-        var totals = new SimpleAllocationSummarizer().Summarize(new AllocationResult([slice], [], []), AllocationMode.Weighted, Zone, new RoundingRule(20, RoundUp: true));
+        var summarizer = new WorkTrace.Core.Allocation.AllocationSummarizer();
+        var totals = summarizer.Summarize(new AllocationResult([slice], [], []), AllocationMode.Weighted, Zone, new RoundingRule(20, RoundUp: true))
+            .OrderBy(t => t.Day).ToList();
 
         Assert.Equal(2, totals.Count);
         Assert.Equal(new DateOnly(2026, 11, 23), totals[0].Day);
         Assert.Equal(TimeSpan.FromMinutes(40), totals[0].Duration);
         Assert.Equal(TimeSpan.FromMinutes(30), totals[0].ForegroundDuration);
         Assert.Equal(TimeSpan.FromMinutes(40), totals[1].Duration);
-        Assert.Equal(TimeSpan.Zero, SimpleAllocationSummarizer.Round(TimeSpan.Zero, new RoundingRule(15, true)));
-        Assert.Equal(TimeSpan.FromMinutes(15), SimpleAllocationSummarizer.Round(TimeSpan.FromMinutes(7.5), new RoundingRule(15)));
+
+        var half = slice with { EndUtc = start.AddMinutes(7.5) };
+        var nearest = summarizer.Summarize(new AllocationResult([half], [], []), AllocationMode.Weighted, Zone, new RoundingRule(15));
+        Assert.Equal(TimeSpan.FromMinutes(15), nearest.Single().Duration);
     }
 }
