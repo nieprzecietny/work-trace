@@ -6,11 +6,20 @@ namespace WorkTrace.Data;
 /// Connection factory for one database file. Reads open their own pooled connection (WAL lets them run beside
 /// the writer); writes are serialized through one in-process lock and run in an IMMEDIATE transaction.
 /// </summary>
+/// <remarks>
+/// Deleted content must not survive on disk (privacy purge, retention). Every connection therefore runs with
+/// <c>secure_delete</c>, which overwrites freed cells and pages with zeros, and after a purge the WAL is written
+/// back and truncated (<see cref="PurgeDeletedContentAsync"/>), because older WAL frames and the not yet
+/// checkpointed pages of the main file still hold the old bytes.
+/// </remarks>
 internal sealed class SqliteDatabase
 {
     private const int BusyTimeoutMs = 5000;
 
+    private const int PurgeAttempts = 5;
+
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private volatile bool _purgePending;
 
     public SqliteDatabase(string databasePath)
     {
@@ -44,7 +53,7 @@ internal sealed class SqliteDatabase
         {
             connection.Open();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = $"PRAGMA busy_timeout = {BusyTimeoutMs}; PRAGMA synchronous = NORMAL;";
+            cmd.CommandText = $"PRAGMA busy_timeout = {BusyTimeoutMs}; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;";
             cmd.ExecuteNonQuery();
             return connection;
         }
@@ -83,6 +92,12 @@ internal sealed class SqliteDatabase
             using var tx = connection.BeginTransaction(deferred: false);
             var result = write(connection, tx);
             tx.Commit();
+            if (_purgePending)
+            {
+                // An earlier purge could not empty the WAL (a reader was active): try again now.
+                TryTruncateWal(connection);
+            }
+
             return result;
         }
         finally
@@ -97,6 +112,43 @@ internal sealed class SqliteDatabase
             write(c, tx);
             return 0;
         }, ct);
+
+    /// <summary>
+    /// Call after deleting content that must not remain on disk: writes the WAL back into the database file and
+    /// truncates it. When a reader keeps the WAL busy the purge stays pending and is retried after later writes.
+    /// </summary>
+    public async Task PurgeDeletedContentAsync(CancellationToken ct)
+    {
+        _purgePending = true;
+        for (var attempt = 0; attempt < PurgeAttempts && _purgePending; attempt++)
+        {
+            if (attempt > 0)
+            {
+                await Task.Delay(100, ct).ConfigureAwait(false);
+            }
+
+            await WithWriteLockAsync(TryTruncateWal, ct).ConfigureAwait(false);
+        }
+    }
+
+    private void TryTruncateWal(SqliteConnection connection)
+    {
+        try
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var reader = cmd.ExecuteReader();
+            // Columns: busy, frames in the WAL, frames checkpointed. busy = 0 means everything was written back.
+            if (reader.Read() && reader.GetInt64(0) == 0)
+            {
+                _purgePending = false;
+            }
+        }
+        catch (SqliteException)
+        {
+            // Still pending; the next write retries.
+        }
+    }
 
     /// <summary>Runs work under the write lock on a connection without an enclosing transaction (migrations, pragmas).</summary>
     public async Task WithWriteLockAsync(Action<SqliteConnection> work, CancellationToken ct)

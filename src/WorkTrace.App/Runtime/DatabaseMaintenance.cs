@@ -7,19 +7,11 @@ namespace WorkTrace.App.Runtime;
 
 /// <summary>
 /// Housekeeping the store interfaces do not cover, on the same database file: the "builtin rules seeded" marker in
-/// the generic <c>setting</c> key/value table, and secure compaction after a privacy purge.
+/// the generic <c>setting</c> key/value table.
 /// </summary>
-/// <remarks>
-/// SQLite keeps deleted row content in free pages of the database file and in old frames of the WAL until they are
-/// reused. A scrub or a retention collapse therefore does not remove the text from disk by itself.
-/// <see cref="CompactAsync"/> rewrites the database (VACUUM) and truncates the WAL so the purged content is gone
-/// from both files.
-/// </remarks>
 public sealed class DatabaseMaintenance(string databasePath)
 {
     internal const string BuiltinSeededKey = "builtin_rules_seeded";
-
-    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public string DatabasePath { get; } = Path.GetFullPath(databasePath);
 
@@ -52,26 +44,6 @@ public sealed class DatabaseMaintenance(string databasePath)
 
         WriteSetting(BuiltinSeededKey, "1");
         return created;
-    }
-
-    /// <summary>Rewrites the database and empties the WAL so content of deleted rows does not survive on disk.</summary>
-    public async Task CompactAsync(CancellationToken ct = default)
-    {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            await Task.Run(() =>
-            {
-                using var connection = Open();
-                Execute(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
-                Execute(connection, "VACUUM;");
-                Execute(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
-            }, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     internal string? ReadSetting(string key)
@@ -117,49 +89,4 @@ public sealed class DatabaseMaintenance(string databasePath)
 
     private static (RuleAction, RuleField, MatchType, SignalSource?, string) KeyOf(Rule rule) =>
         (rule.Action, rule.Field, rule.Match, rule.Source, rule.Pattern.ToLowerInvariant());
-}
-
-/// <summary>
-/// <see cref="ITrackingStore"/> decorator: after a scrub or a retention collapse the database is compacted so the
-/// purged content is gone from the files, not only from the tables (design section 2.4).
-/// </summary>
-public sealed class CompactingTrackingStore(ITrackingStore inner, DatabaseMaintenance maintenance) : ITrackingStore
-{
-    public Task ApplyAsync(SpanDelta delta, CancellationToken ct = default) => inner.ApplyAsync(delta, ct);
-
-    public Task<IReadOnlyList<Span>> GetSpansAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
-        inner.GetSpansAsync(fromUtc, toUtc, ct);
-
-    public Task<IReadOnlyList<SessionStateSpan>> GetSessionStatesAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
-        inner.GetSessionStatesAsync(fromUtc, toUtc, ct);
-
-    public Task<IReadOnlyList<Signal>> GetAllSignalsAsync(CancellationToken ct = default) => inner.GetAllSignalsAsync(ct);
-
-    public Task<IReadOnlyList<Signal>> GetSignalsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default) =>
-        inner.GetSignalsAsync(ids, ct);
-
-    public Task<Signal?> FindSignalAsync(long id, CancellationToken ct = default) => inner.FindSignalAsync(id, ct);
-
-    public Task<IReadOnlyList<SignalUsage>> GetUsageAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
-        inner.GetUsageAsync(fromUtc, toUtc, ct);
-
-    public Task SetPrivacyAsync(long signalId, PrivacyClass privacy, CancellationToken ct = default) =>
-        inner.SetPrivacyAsync(signalId, privacy, ct);
-
-    public async Task ScrubSignalAsync(long signalId, CancellationToken ct = default)
-    {
-        await inner.ScrubSignalAsync(signalId, ct);
-        await maintenance.CompactAsync(ct);
-    }
-
-    public async Task<int> ExpireUnknownAsync(DateTimeOffset olderThanUtc, CancellationToken ct = default)
-    {
-        var count = await inner.ExpireUnknownAsync(olderThanUtc, ct);
-        if (count > 0)
-        {
-            await maintenance.CompactAsync(ct);
-        }
-
-        return count;
-    }
 }

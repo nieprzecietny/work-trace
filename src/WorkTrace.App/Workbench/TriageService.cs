@@ -102,7 +102,6 @@ public sealed class TriageService(
     IRuleMatcher matcher,
     ISignalLabeler labeler,
     IClock clock,
-    IStorageCompactor compactor,
     IServiceProvider services) : ITriageService
 {
     /// <summary>The queue looks at this many days of usage.</summary>
@@ -396,11 +395,6 @@ public sealed class TriageService(
         }
 
         await labeler.RefreshAsync(ct);
-        if (action == RuleAction.MarkPrivate)
-        {
-            // After the refresh, so no later write re-creates a WAL frame from before the scrub.
-            await compactor.CompactAsync(ct);
-        }
         return targets.Count;
     }
 

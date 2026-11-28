@@ -31,22 +31,14 @@ public static class RuntimeServiceCollectionExtensions
     }
 
     /// <summary>
-    /// The SQLite stores on <paramref name="databasePath"/>, with the tracking store wrapped so a privacy purge also
-    /// purges the files (<see cref="CompactingTrackingStore"/>), plus <see cref="DatabaseMaintenance"/>.
-    /// The stores' <see cref="TimeProvider"/> follows the registered <see cref="IClock"/>.
+    /// The SQLite stores on <paramref name="databasePath"/> plus <see cref="DatabaseMaintenance"/>. The stores remove
+    /// purged content from the files themselves. Their <see cref="TimeProvider"/> follows the registered <see cref="IClock"/>.
     /// </summary>
     public static IServiceCollection AddWorkTraceStorage(this IServiceCollection services, string databasePath)
     {
         services.AddSingleton<TimeProvider>(sp => new ClockTimeProvider(sp.GetRequiredService<IClock>()));
         services.AddWorkTraceData(databasePath);
         services.AddSingleton(new DatabaseMaintenance(databasePath));
-
-        var inner = services.Last(d => d.ServiceType == typeof(ITrackingStore));
-        services.Remove(inner);
-        services.AddSingleton<ITrackingStore>(sp => new CompactingTrackingStore(
-            (ITrackingStore)ActivatorUtilities.CreateInstance(sp, inner.ImplementationType
-                ?? throw new InvalidOperationException("The tracking store must be registered by type.")),
-            sp.GetRequiredService<DatabaseMaintenance>()));
         return services;
     }
 

@@ -132,20 +132,40 @@ internal sealed class TrackingStore(SqliteDatabase db) : ITrackingStore
             c.Execute("UPDATE signal SET privacy = @p WHERE id = @id", new { id = signalId, p = (long)privacy }, tx), ct);
     }
 
-    public Task ScrubSignalAsync(long signalId, CancellationToken ct = default) =>
-        db.WriteAsync((c, tx) =>
+    public async Task ScrubSignalAsync(long signalId, CancellationToken ct = default)
+    {
+        var scrubbed = await db.WriteAsync((c, tx) =>
         {
             var row = c.QuerySingleOrDefault<SignalRow>($"SELECT {SignalColumns} FROM signal WHERE id = @id", new { id = signalId }, tx);
             if (row is null || IsPlaceholder(row))
             {
-                return;
+                return false;
             }
 
             var source = (SignalSource)row.Source;
             Collapse(c, tx, row, SignalKey.PrivatePlaceholder(source), PrivacyClass.Private, PrivateDisplayName);
-        }, ct);
+            return true;
+        }, ct).ConfigureAwait(false);
 
-    public Task<int> ExpireUnknownAsync(DateTimeOffset olderThanUtc, CancellationToken ct = default) =>
+        if (scrubbed)
+        {
+            // The content must be gone from the files, not only from the tables.
+            await db.PurgeDeletedContentAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<int> ExpireUnknownAsync(DateTimeOffset olderThanUtc, CancellationToken ct = default)
+    {
+        var expired = await ExpireUnknownCoreAsync(olderThanUtc, ct).ConfigureAwait(false);
+        if (expired > 0)
+        {
+            await db.PurgeDeletedContentAsync(ct).ConfigureAwait(false);
+        }
+
+        return expired;
+    }
+
+    private Task<int> ExpireUnknownCoreAsync(DateTimeOffset olderThanUtc, CancellationToken ct) =>
         db.WriteAsync((c, tx) =>
         {
             var rows = c.Query<SignalRow>(

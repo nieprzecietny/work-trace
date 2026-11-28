@@ -18,10 +18,6 @@ public static class WorkbenchServiceCollectionExtensions
         services.AddSingleton<ISuggestionService, SuggestionService>();
         services.AddSingleton<IGapService, GapService>();
         services.AddSingleton<IWorkbenchCounters, WorkbenchCounters>();
-        services.AddSingleton<IStorageCompactor>(sp =>
-            SqliteStorageCompactor.FindDatabasePath(services, sp) is { } path
-                ? new SqliteStorageCompactor(path)
-                : new NoOpStorageCompactor());
         return services;
     }
 }
