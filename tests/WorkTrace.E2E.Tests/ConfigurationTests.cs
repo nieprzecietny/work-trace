@@ -1,0 +1,99 @@
+using Microsoft.Playwright;
+
+namespace WorkTrace.E2E.Tests;
+
+/// <summary>Topics, rules and settings: the forms save and the result shows up.</summary>
+[Collection(DemoCollection.Name)]
+[Trait("Category", "Live")]
+public class ConfigurationTests(DemoApp app)
+{
+    [Fact]
+    public async Task A_new_topic_is_created_edited_and_archived()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/tematy");
+
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Nowy temat główny" }).ClickAsync();
+        var editor = page.Locator(".editor");
+        await SetAsync(editor.Locator("label").Filter(new LocatorFilterOptions { HasText = "Nazwa" }).Locator("input"), "umbrella e2e");
+        await SetAsync(editor.Locator("label").Filter(new LocatorFilterOptions { HasText = "Kod" }).Locator("input"), "UMB");
+        await SetAsync(editor.Locator("input[type=number]"), "45");
+        await editor.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Zapisz" }).ClickAsync();
+
+        var row = page.Locator("table tbody tr").Filter(new LocatorFilterOptions { HasText = "umbrella e2e" });
+        await Assertions.Expect(row).ToHaveCountAsync(1);
+        await Assertions.Expect(row).ToContainTextAsync("UMB");
+        await Assertions.Expect(row).ToContainTextAsync("45");
+
+        await row.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "+ podtemat" }).ClickAsync();
+        await SetAsync(page.Locator(".editor label").Filter(new LocatorFilterOptions { HasText = "Nazwa" }).Locator("input"), "podtemat e2e");
+        await page.Locator(".editor").GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Zapisz" }).ClickAsync();
+        await Assertions.Expect(page.Locator("table tbody tr").Filter(new LocatorFilterOptions { HasText = "podtemat e2e" })).ToHaveCountAsync(1);
+        await DemoApp.ScreenshotAsync(page, "tematy-nowy");
+
+        await page.Locator("table tbody tr").Filter(new LocatorFilterOptions { HasText = "podtemat e2e" })
+            .GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Archiwizuj" }).ClickAsync();
+        await Assertions.Expect(page.Locator("table tbody tr").Filter(new LocatorFilterOptions { HasText = "podtemat e2e" })).ToHaveCountAsync(0);
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
+    [Fact]
+    public async Task A_topic_rule_is_created_and_can_be_switched_off()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/reguly");
+
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Nowa reguła" }).ClickAsync();
+        var editor = page.Locator(".editor");
+        await editor.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Zapisz" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".alert-error")).ToBeVisibleAsync();
+
+        await editor.Locator("label").Filter(new LocatorFilterOptions { HasText = "Temat" }).Locator("select").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await SetAsync(editor.Locator("label").Filter(new LocatorFilterOptions { HasText = "Wzorzec" }).Locator("input"), "srv-e2e.acme.example");
+        await SetAsync(editor.Locator("label").Filter(new LocatorFilterOptions { HasText = "Notatka" }).Locator("input"), "reguła e2e");
+        await DemoApp.ScreenshotAsync(page, "reguly-nowa");
+        await editor.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Zapisz" }).ClickAsync();
+
+        var row = page.Locator("table tbody tr").Filter(new LocatorFilterOptions { HasText = "srv-e2e.acme.example" });
+        await Assertions.Expect(row).ToHaveCountAsync(1);
+
+        var toggle = row.Locator("input[type=checkbox]");
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await toggle.ClickAsync();
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
+    [Fact]
+    public async Task Settings_are_saved_and_survive_a_reload()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/ustawienia");
+        var weight = page.Locator("label").Filter(new LocatorFilterOptions { HasText = "Waga pierwszego planu" }).Locator("input");
+        var decay = page.Locator("label").Filter(new LocatorFilterOptions { HasText = "Zanik wątku w tle" }).Locator("input");
+        Assert.Equal("70", await weight.InputValueAsync());
+
+        await SetAsync(weight, "65");
+        await SetAsync(decay, "20");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Zapisz ustawienia" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".alert-ok")).ToBeVisibleAsync();
+
+        await app.GotoAsync(page, "/ustawienia");
+        Assert.Equal("65", await weight.InputValueAsync());
+        Assert.Equal("20", await decay.InputValueAsync());
+        await DemoApp.ScreenshotAsync(page, "ustawienia-zapisane");
+
+        // Put the defaults back so other tests see the standard split.
+        await SetAsync(weight, "70");
+        await SetAsync(decay, "15");
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Zapisz ustawienia" }).ClickAsync();
+        await Assertions.Expect(page.Locator(".alert-ok")).ToBeVisibleAsync();
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
+    private static async Task SetAsync(ILocator input, string value)
+    {
+        await input.FillAsync(value);
+        await input.DispatchEventAsync("change");
+    }
+}
