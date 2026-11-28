@@ -1,0 +1,337 @@
+@page "/wpisy"
+@implements IDisposable
+@inject IManualEntryStore ManualStore
+@inject ITopicStore TopicStore
+@inject ISettingsStore SettingsStore
+@inject IAppControl Control
+@inject IClock Clock
+@inject IReportService Reports
+
+<PageTitle>Wpisy ręczne – WorkTrace</PageTitle>
+
+<h1>Wpisy ręczne</h1>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+<div class="card timer-card">
+    <h2>Stoper</h2>
+    @if (_status.RunningTimer is { } running)
+    {
+        <p class="timer-running">
+            <span class="strong">@_tree.PathOf(running.TopicId)</span>
+            @if (running.Activity is { } activity) { <span class="badge">@activity</span> }
+            od @Fmt.Time(running.StartUtc) – @Fmt.Duration(Clock.UtcNow - running.StartUtc)
+        </p>
+        @if (running.Note is { } note) { <p class="muted">@note</p> }
+        <button class="btn btn-danger" @onclick="StopAsync">Zatrzymaj</button>
+    }
+    else
+    {
+        <div class="form-row">
+            <select @bind="_timerTopic" aria-label="Temat">
+                <option value="">(wybierz temat)</option>
+                @if (_recent.Count > 0)
+                {
+                    <optgroup label="Ostatnie">
+                        @foreach (var topic in _recent)
+                        {
+                            <option value="@topic.Id">@_tree.PathOf(topic.Id)</option>
+                        }
+                    </optgroup>
+                }
+                <optgroup label="Wszystkie">
+                    @foreach (var (topic, _) in _tree.Flatten(t => !t.Archived))
+                    {
+                        <option value="@topic.Id">@_tree.PathOf(topic.Id)</option>
+                    }
+                </optgroup>
+            </select>
+            <input list="activities" placeholder="czynność" @bind="_timerActivity" aria-label="Czynność" />
+            <input placeholder="notatka" @bind="_timerNote" aria-label="Notatka" />
+            <button class="btn btn-primary" @onclick="StartAsync">Start</button>
+        </div>
+        <p class="muted small">Stoper można też uruchomić z ikony w zasobniku albo skrótem @_settings.ManualTimerHotkey.</p>
+    }
+</div>
+
+<datalist id="activities">
+    @foreach (var activity in _settings.Activities)
+    {
+        <option value="@activity"></option>
+    }
+</datalist>
+
+<div class="toolbar">
+    <button class="btn" @onclick="() => ChangeDayAsync(-1)" title="Poprzedni dzień">←</button>
+    <input type="date" value="@_day.ToString("yyyy-MM-dd")" @onchange="OnDayChangedAsync" />
+    <button class="btn" @onclick="() => ChangeDayAsync(1)" title="Następny dzień">→</button>
+    <button class="btn" @onclick="TodayAsync">Dziś</button>
+    <span class="spacer"></span>
+    <button class="btn btn-primary" @onclick="BeginCreate">Dodaj wpis</button>
+</div>
+
+@if (_edit is not null)
+{
+    <div class="card editor">
+        <h2>@(_edit.Id == 0 ? "Nowy wpis" : "Edycja wpisu")</h2>
+        <div class="form-grid">
+            <label>
+                Temat
+                <select @bind="_edit.TopicId">
+                    <option value="">(przerwa – bez tematu)</option>
+                    @foreach (var (topic, _) in _tree.Flatten(t => !t.Archived || t.Id == _edit.TopicId))
+                    {
+                        <option value="@topic.Id">@_tree.PathOf(topic.Id)</option>
+                    }
+                </select>
+            </label>
+            <label>Data <input type="date" @bind="_edit.Date" @bind:format="yyyy-MM-dd" /></label>
+            <label>Od <input type="time" @bind="_edit.From" @bind:format="HH:mm" /></label>
+            @if (_edit.IsRunning)
+            {
+                <label>Do <input value="(stoper działa)" disabled /></label>
+            }
+            else
+            {
+                <label class="check"><input type="checkbox" @bind="_edit.UseDuration" /> Podaj czas trwania</label>
+                @if (_edit.UseDuration)
+                {
+                    <label>Czas trwania <input @bind="_edit.Duration" placeholder="np. 1:30 lub 90" /></label>
+                }
+                else
+                {
+                    <label>Do <input type="time" @bind="_edit.To" @bind:format="HH:mm" /></label>
+                }
+            }
+            <label>Czynność <input list="activities" @bind="_edit.Activity" /></label>
+            <label class="wide">Notatka <input @bind="_edit.Note" maxlength="300" /></label>
+        </div>
+        <div class="toolbar">
+            <button class="btn btn-primary" @onclick="SaveAsync">Zapisz</button>
+            <button class="btn" @onclick="() => _edit = null">Anuluj</button>
+        </div>
+    </div>
+}
+
+<table class="grid">
+    <thead>
+        <tr><th>Od</th><th>Do</th><th>Czas</th><th>Temat</th><th>Czynność</th><th>Notatka</th><th>Źródło</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var entry in _entries)
+        {
+            <tr>
+                <td>@StartText(entry)</td>
+                <td>@(entry.EndUtc is { } end ? EndText(end) : "działa")</td>
+                <td class="num">@Fmt.Duration((entry.EndUtc ?? Clock.UtcNow) - entry.StartUtc)</td>
+                <td>@(entry.TopicId is null ? "(przerwa)" : _tree.PathOf(entry.TopicId))</td>
+                <td>@entry.Activity</td>
+                <td class="notes">@entry.Note</td>
+                <td>@Fmt.Origin(entry.Origin)</td>
+                <td class="actions">
+                    <button class="btn btn-small" @onclick="() => BeginEdit(entry)">Edytuj</button>
+                    @if (_confirmDelete == entry.Id)
+                    {
+                        <button class="btn btn-small btn-danger" @onclick="() => DeleteAsync(entry)">Potwierdź</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-small" @onclick="() => _confirmDelete = entry.Id">Usuń</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (_entries.Count == 0)
+        {
+            <tr><td colspan="8" class="muted">Brak wpisów w tym dniu.</td></tr>
+        }
+    </tbody>
+    @if (_entries.Count > 0)
+    {
+        <tfoot>
+            <tr><td colspan="2">Razem (z tematem)</td><td class="num">@Fmt.Duration(DayTotal)</td><td colspan="5"></td></tr>
+        </tfoot>
+    }
+</table>
+
+@code {
+    private AppStatus _status = AppStatus.Initial(false);
+    private TrackerSettings _settings = new();
+    private TopicTree _tree = new([]);
+    private IReadOnlyList<Topic> _recent = [];
+    private IReadOnlyList<ManualEntry> _entries = [];
+    private DateOnly _day;
+    private long? _timerTopic;
+    private string? _timerActivity;
+    private string? _timerNote;
+    private ManualEntryForm? _edit;
+    private long? _confirmDelete;
+    private string? _message;
+    private bool _messageIsError;
+
+    private TimeZoneInfo Zone => Reports.Zone;
+
+    private TimeSpan DayTotal
+    {
+        get
+        {
+            var (from, to) = Reports.RangeOf(_day, _day);
+            var now = Clock.UtcNow;
+            return _entries.Where(e => e.TopicId is not null).Aggregate(TimeSpan.Zero, (sum, e) =>
+            {
+                var start = e.StartUtc < from ? from : e.StartUtc;
+                var end = e.EndUtc ?? now;
+                end = end > to ? to : end;
+                return end > start ? sum + (end - start) : sum;
+            });
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _day = Fmt.LocalDay(Clock.UtcNow, Zone);
+        Control.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _status = Control.Status;
+        _settings = await SettingsStore.GetAsync();
+        _tree = new TopicTree(await TopicStore.GetAllAsync());
+        _recent = await Control.GetRecentTopicsAsync(8);
+        var (from, to) = Reports.RangeOf(_day, _day);
+        _entries = await ManualStore.GetAsync(from, to);
+    }
+
+    private void OnChanged(object? sender, AppChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private string StartText(ManualEntry entry) =>
+        Fmt.LocalDay(entry.StartUtc, Zone) == _day ? Fmt.Time(entry.StartUtc, Zone) : Fmt.DateTime(entry.StartUtc, Zone);
+
+    private string EndText(DateTimeOffset end) =>
+        Fmt.LocalDay(end, Zone) == _day ? Fmt.Time(end, Zone) : Fmt.DateTime(end, Zone);
+
+    private async Task StartAsync()
+    {
+        if (_timerTopic is not { } topic)
+        {
+            Show("Wybierz temat stopera.", true);
+            return;
+        }
+
+        try
+        {
+            await Control.StartTimerAsync(topic, _timerActivity, _timerNote);
+            _timerActivity = null;
+            _timerNote = null;
+            _message = null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Show(ex.Message, true);
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        await Control.StopTimerAsync();
+        Show("Zatrzymano stoper.", false);
+    }
+
+    private async Task ChangeDayAsync(int delta)
+    {
+        _day = _day.AddDays(delta);
+        _edit = null;
+        await LoadAsync();
+    }
+
+    private async Task TodayAsync()
+    {
+        _day = Fmt.LocalDay(Clock.UtcNow, Zone);
+        await LoadAsync();
+    }
+
+    private async Task OnDayChangedAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out var day))
+        {
+            _day = day;
+            await LoadAsync();
+        }
+    }
+
+    private void BeginCreate()
+    {
+        _message = null;
+        _confirmDelete = null;
+        _edit = ManualEntryForm.New(_day);
+        _edit.TopicId = _recent.FirstOrDefault()?.Id;
+    }
+
+    private void BeginEdit(ManualEntry entry)
+    {
+        _message = null;
+        _confirmDelete = null;
+        _edit = ManualEntryForm.FromEntry(entry, Zone);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_edit is null)
+        {
+            return;
+        }
+
+        if (_edit.TryBuild(Zone, Clock.UtcNow, out var entry) is { } error)
+        {
+            Show(error, true);
+            return;
+        }
+
+        try
+        {
+            if (entry.Id == 0)
+            {
+                await ManualStore.CreateAsync(entry);
+                Show("Dodano wpis.", false);
+            }
+            else
+            {
+                await ManualStore.UpdateAsync(entry);
+                Show("Zapisano wpis.", false);
+            }
+
+            _day = _edit.Date;
+            _edit = null;
+            await Control.NotifyChangedAsync(AppChange.Data | AppChange.ManualTimer);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Show(ex.Message, true);
+        }
+    }
+
+    private async Task DeleteAsync(ManualEntry entry)
+    {
+        _confirmDelete = null;
+        await ManualStore.DeleteAsync(entry.Id);
+        Show("Usunięto wpis.", false);
+        await Control.NotifyChangedAsync(AppChange.Data | AppChange.ManualTimer);
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+
+    public void Dispose() => Control.Changed -= OnChanged;
+}

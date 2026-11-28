@@ -1,0 +1,261 @@
+@page "/reguly"
+@page "/reguly/{View}"
+@inject IRuleStore RuleStore
+@inject ITopicStore TopicStore
+@inject IRuleMatcher Matcher
+@inject IAppControl Control
+
+<PageTitle>Reguły – WorkTrace</PageTitle>
+
+<h1>Reguły</h1>
+
+<div class="tabs">
+    <NavLink href="reguly" Match="NavLinkMatch.All">Reguły tematów</NavLink>
+    <NavLink href="reguly/prywatnosc">Reguły prywatności</NavLink>
+</div>
+
+@if (IsPrivacy)
+{
+    <p class="muted">Bramka prywatności działa przed zapisem: <b>prywatne</b> – treść nigdy nie jest zapisywana; <b>ignoruj</b> – zapisane, ale poza rozliczeniem;
+        <b>służbowe</b> – sygnał może być klasyfikowany automatycznie. Pierwsza pasująca reguła wygrywa (niższy priorytet najpierw).</p>
+}
+else
+{
+    <p class="muted">Reguły przypisują zapisane sygnały do tematów. Pierwsza pasująca włączona reguła wygrywa (niższy priorytet najpierw); etykiety mają pierwszeństwo przed regułami.</p>
+}
+
+<div class="toolbar">
+    <button class="btn btn-primary" @onclick="BeginCreate">Nowa reguła</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-error" : "alert-ok")">@_message</div>
+}
+
+@if (_edit is not null)
+{
+    <div class="card editor">
+        <h2>@(_edit.Id == 0 ? "Nowa reguła" : "Edycja reguły")</h2>
+        <div class="form-grid">
+            @if (IsPrivacy)
+            {
+                <label>
+                    Działanie
+                    <select @bind="_edit.Action">
+                        @foreach (var action in PrivacyActions)
+                        {
+                            <option value="@action">@Fmt.Action(action)</option>
+                        }
+                    </select>
+                </label>
+            }
+            else
+            {
+                <label>
+                    Temat
+                    <select @bind="_edit.TopicId">
+                        <option value="">(wybierz)</option>
+                        @foreach (var (topic, depth) in _tree.Flatten(t => !t.Archived || t.Id == _edit.TopicId))
+                        {
+                            <option value="@topic.Id">@Indent(depth)@topic.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label>
+                Źródło
+                <select @bind="_edit.Source">
+                    <option value="">dowolne</option>
+                    @foreach (var source in Enum.GetValues<SignalSource>())
+                    {
+                        <option value="@source">@Fmt.Source(source)</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Pole
+                <select @bind="_edit.Field">
+                    @foreach (var field in Enum.GetValues<RuleField>())
+                    {
+                        <option value="@field">@Fmt.Field(field)</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Dopasowanie
+                <select @bind="_edit.Match">
+                    @foreach (var match in Enum.GetValues<MatchType>())
+                    {
+                        <option value="@match">@Fmt.Match(match)</option>
+                    }
+                </select>
+            </label>
+            <label class="wide">Wzorzec <input @bind="_edit.Pattern" maxlength="400" /></label>
+            <label>Priorytet <input type="number" @bind="_edit.Priority" /></label>
+            <label class="check"><input type="checkbox" @bind="_edit.Enabled" /> Włączona</label>
+            <label class="wide">Notatka <input @bind="_edit.Note" maxlength="200" /></label>
+        </div>
+        <div class="toolbar">
+            <button class="btn btn-primary" @onclick="SaveAsync">Zapisz</button>
+            <button class="btn" @onclick="() => _edit = null">Anuluj</button>
+        </div>
+    </div>
+}
+
+<table class="grid">
+    <thead>
+        <tr>
+            <th>Priorytet</th><th>Włączona</th><th>@(IsPrivacy ? "Działanie" : "Temat")</th><th>Źródło</th><th>Pole</th>
+            <th>Dopasowanie</th><th>Wzorzec</th><th>Pochodzenie</th><th>Notatka</th><th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var rule in Visible)
+        {
+            <tr class="@(rule.Enabled ? "" : "archived")">
+                <td class="num">@rule.Priority</td>
+                <td><input type="checkbox" checked="@rule.Enabled" @onchange="() => ToggleAsync(rule)" title="Włącz / wyłącz" /></td>
+                <td>@(IsPrivacy ? Fmt.Action(rule.Action) : _tree.PathOf(rule.TopicId))</td>
+                <td>@Fmt.Source(rule.Source)</td>
+                <td>@Fmt.Field(rule.Field)</td>
+                <td>@Fmt.Match(rule.Match)</td>
+                <td><code>@rule.Pattern</code></td>
+                <td>@Fmt.Origin(rule.Origin)</td>
+                <td class="notes">@rule.Note</td>
+                <td class="actions">
+                    <button class="btn btn-small" @onclick="() => BeginEdit(rule)">Edytuj</button>
+                    @if (_confirmDelete == rule.Id)
+                    {
+                        <button class="btn btn-small btn-danger" @onclick="() => DeleteAsync(rule)">Potwierdź</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-small" @onclick="() => _confirmDelete = rule.Id">Usuń</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (!Visible.Any())
+        {
+            <tr><td colspan="10" class="muted">Brak reguł.</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private static readonly RuleAction[] PrivacyActions = [RuleAction.MarkPrivate, RuleAction.Ignore, RuleAction.MarkBusiness];
+
+    [Parameter] public string? View { get; set; }
+
+    private bool IsPrivacy => string.Equals(View, "prywatnosc", StringComparison.OrdinalIgnoreCase);
+
+    private IReadOnlyList<Rule> _rules = [];
+    private TopicTree _tree = new([]);
+    private RuleForm? _edit;
+    private long? _confirmDelete;
+    private string? _message;
+    private bool _messageIsError;
+    private bool? _lastView;
+
+    private IEnumerable<Rule> Visible => _rules.Where(r => (r.Action == RuleAction.AssignTopic) != IsPrivacy);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lastView != IsPrivacy)
+        {
+            _lastView = IsPrivacy;
+            _edit = null;
+            _message = null;
+            _confirmDelete = null;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rules = await RuleStore.GetAllAsync();
+        _tree = new TopicTree(await TopicStore.GetAllAsync());
+    }
+
+    private static string Indent(int depth) => new(' ', depth * 3);
+
+    private void BeginCreate()
+    {
+        _message = null;
+        _confirmDelete = null;
+        _edit = new RuleForm { Action = IsPrivacy ? RuleAction.MarkPrivate : RuleAction.AssignTopic };
+    }
+
+    private void BeginEdit(Rule rule)
+    {
+        _message = null;
+        _confirmDelete = null;
+        _edit = RuleForm.From(rule);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_edit is null)
+        {
+            return;
+        }
+
+        if (IsPrivacy && _edit.Action == RuleAction.AssignTopic)
+        {
+            _edit.Action = RuleAction.MarkPrivate;
+        }
+
+        var rule = _edit.ToRule();
+        if (Matcher.Validate(rule) is { } error)
+        {
+            Show(error, true);
+            return;
+        }
+
+        try
+        {
+            if (rule.Id == 0)
+            {
+                await RuleStore.CreateAsync(rule);
+                Show("Dodano regułę.", false);
+            }
+            else
+            {
+                await RuleStore.UpdateAsync(rule);
+                Show("Zapisano regułę.", false);
+            }
+
+            _edit = null;
+            await Control.NotifyChangedAsync(AppChange.Data);
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+    }
+
+    private async Task ToggleAsync(Rule rule)
+    {
+        await RuleStore.UpdateAsync(rule with { Enabled = !rule.Enabled });
+        await Control.NotifyChangedAsync(AppChange.Data);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Rule rule)
+    {
+        _confirmDelete = null;
+        await RuleStore.DeleteAsync(rule.Id);
+        Show("Usunięto regułę.", false);
+        await Control.NotifyChangedAsync(AppChange.Data);
+        await LoadAsync();
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _messageIsError = isError;
+    }
+}
