@@ -89,7 +89,7 @@
                 </select>
             </label>
             <label>Data <input type="date" @bind="_edit.Date" @bind:format="yyyy-MM-dd" /></label>
-            <label>Od <input type="time" @bind="_edit.From" @bind:format="HH:mm" /></label>
+            <label>Od <input type="time" @bind="_edit.From" /></label>
             @if (_edit.IsRunning)
             {
                 <label>Do <input value="(stoper działa)" disabled /></label>
@@ -103,7 +103,7 @@
                 }
                 else
                 {
-                    <label>Do <input type="time" @bind="_edit.To" @bind:format="HH:mm" /></label>
+                    <label>Do <input type="time" @bind="_edit.To" /></label>
                 }
             }
             <label>Czynność <input list="activities" @bind="_edit.Activity" /></label>
