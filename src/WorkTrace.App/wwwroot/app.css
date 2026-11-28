@@ -107,3 +107,8 @@ label.check { display: inline-flex; gap: .35rem; align-items: center; }
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }
 .blazor-error-boundary::after { content: "Wystąpił błąd."; }
+
+/* Settings: diagnostics */
+.diagnostics-list > div { margin: .35rem 0; }
+.diagnostics-list code.path { word-break: break-all; }
+.diagnostics-list .note { margin-left: .4rem; }

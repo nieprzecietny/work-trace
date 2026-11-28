@@ -120,8 +120,8 @@ else if (_saved)
     {
         <div class="alert alert-error">Aplikacja działa z uprawnieniami administratora: Office poda tylko tytuły dokumentów, bez ścieżek.</div>
     }
-    <div class="form-grid">
-        <div>Katalog danych: <code>@Runtime.DataDirectory</code>@if (Runtime.IsDemo) { <span class="muted small"> (tymczasowy katalog demo, usuwany przy zamknięciu)</span> }</div>
+    <div class="diagnostics-list">
+        <div>Katalog danych: <code class="path">@Runtime.DataDirectory</code>@if (Runtime.IsDemo) { <span class="muted small note">(tymczasowy katalog demo, usuwany przy zamknięciu)</span> }</div>
         <div>
             Model:
             @if (Services.GetService<ITopicClassifier>()?.Info is { } info)
