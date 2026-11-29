@@ -112,9 +112,10 @@ jobs:
           # gh reports a missing release on stderr; that must not abort the step.
           $ErrorActionPreference = 'Continue'
           $files = (Get-ChildItem .artifacts/release -File).FullName
-          $notes = (Get-Content packaging/release-notes.md -Raw).Replace('{{VERSION}}', $env:VERSION)
+          # Read as UTF-8: Windows PowerShell would otherwise decode the file in the ANSI code page.
+          $notes = (Get-Content packaging/release-notes.md -Raw -Encoding UTF8).Replace('{{VERSION}}', $env:VERSION)
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
-          [System.IO.File]::WriteAllText($notesFile, $notes)
+          [System.IO.File]::WriteAllText($notesFile, $notes, (New-Object System.Text.UTF8Encoding($false)))
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG @files --clobber
