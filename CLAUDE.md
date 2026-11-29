@@ -29,7 +29,11 @@ This machine is the user's real workstation. Their window titles, URLs, hosts, p
   (for example Notepad on a temp file named `WTFIXTURE-<something>.txt`) and run Diag with
   `--fixture WTFIXTURE`: only signals containing the marker are printed in full. Close the fixture afterwards.
   Do not steal focus more than necessary and never close or alter the user's own windows.
-- Dashboard checks run against the demo mode (`--demo`, synthetic data), never the real database.
+- Dashboard checks run against the demo mode (`--demo`, synthetic data), never the real database. Use the
+  end-to-end tests (headless Edge, throwaway profile) for anything interactive; do not drive the user's own
+  browser, because its tab list is exactly the content this project must not read.
+- Start the real mode only with `--data-dir <throwaway directory>` and inspect the result with
+  `WorkTrace.Diag --db-stats` (counts only). Stop processes you started by process id, never by name.
 - Do not read files outside this repository.
 
 ## Working rules
