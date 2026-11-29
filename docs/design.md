@@ -38,7 +38,12 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
    `(private)` placeholder accrues duration.
 3. Hybrid default when no gate rule matches: Window and BrowserTab signals are `Unknown`; all other sources are
    `Business`. Unknown signals stay local, wait for triage, are not used for training and are not exported.
-   Starter rules (`BuiltinRules`) mark common work processes as Business and common personal domains as Private.
+   Starter rules (`BuiltinRules`) mark common work processes as Business and common personal domains as Private
+   (banking, personal mail, social, health, dating, adult, and entertainment that is never work: Netflix, Twitch,
+   Spotify). Sites that are work for some and leisure for others, such as YouTube, are left to triage, because a
+   private rule would make their pages impossible to assign to a topic. The list is versioned: a database receives
+   only the entries added since it was seeded, and never an entry whose domain or process the user already has a
+   rule for.
 4. Marking a signal private scrubs it retroactively (durations survive, content does not). Untriaged Unknown
    signals lose their content after `UnknownRetentionDays`. In both cases the content is removed from the database
    files, not only from the tables: connections run with `secure_delete` and the WAL is truncated after the purge.

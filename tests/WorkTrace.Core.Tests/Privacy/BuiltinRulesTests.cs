@@ -31,9 +31,13 @@ public sealed class BuiltinRulesTests
     }
 
     [Fact]
-    public void Private_rules_are_domain_rules_and_business_rules_are_process_rules()
+    public void Private_rules_are_domain_or_process_rules_and_business_rules_are_process_rules()
     {
-        Assert.All(BuiltinRules.All.Where(rule => rule.Action == RuleAction.MarkPrivate), rule => Assert.Equal(RuleField.Domain, rule.Field));
+        Assert.All(BuiltinRules.All.Where(rule => rule.Action == RuleAction.MarkPrivate),
+            rule => Assert.Contains(rule.Field, new[] { RuleField.Domain, RuleField.Process }));
+        Assert.All(BuiltinRules.All.Where(rule => rule.Action == RuleAction.MarkPrivate && rule.Field == RuleField.Process),
+            rule => Assert.Contains(rule.Pattern, BuiltinRules.PrivateProcesses));
+        Assert.Empty(BuiltinRules.PrivateProcesses.Intersect(BuiltinRules.BusinessProcesses));
         Assert.All(BuiltinRules.All.Where(rule => rule.Action == RuleAction.MarkBusiness), rule => Assert.Equal(RuleField.Process, rule.Field));
         Assert.DoesNotContain(BuiltinRules.All, rule => rule.Field == RuleField.Text || rule.Field == RuleField.Any);
     }

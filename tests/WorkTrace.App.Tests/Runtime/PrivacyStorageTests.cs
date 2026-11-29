@@ -140,4 +140,57 @@ public sealed class PrivacyStorageTests
         Assert.Equal(BuiltinRules.All.Count - 10, await maintenance.SeedBuiltinRulesAsync(app.Rules));
         Assert.Equal(BuiltinRules.All.Count, (await app.Rules.GetAllAsync()).Count);
     }
+
+    [Fact]
+    public async Task A_database_seeded_with_an_older_list_gets_only_the_entries_added_since()
+    {
+        using var app = new TestApp(RuntimeHarness.T0);
+        var maintenance = app.Services.GetRequiredService<WorkTrace.App.Runtime.DatabaseMaintenance>();
+        var added = BuiltinRules.AddedAfter(1);
+        Assert.NotEmpty(added);
+
+        // The state an installation of the first version is in: its rules, minus one the user deleted.
+        foreach (var rule in BuiltinRules.All.Except(added))
+        {
+            await app.Rules.CreateAsync(rule);
+        }
+
+        var deleted = (await app.Rules.GetAllAsync()).First(r => r.Pattern == "mbank.pl");
+        await app.Rules.DeleteAsync(deleted.Id);
+        maintenance.WriteSetting(WorkTrace.App.Runtime.DatabaseMaintenance.BuiltinSeededKey, "1");
+
+        Assert.Equal(added.Count, await maintenance.SeedBuiltinRulesAsync(app.Rules));
+
+        var after = await app.Rules.GetAllAsync();
+        Assert.Contains(after, r => r.Pattern == "netflix.com" && r.Action == RuleAction.MarkPrivate && r.Origin == RuleOrigin.Builtin);
+        Assert.Contains(after, r => r.Pattern == "spotify" && r.Field == RuleField.Process && r.Action == RuleAction.MarkPrivate);
+        Assert.DoesNotContain(after, r => r.Pattern == "mbank.pl");
+        Assert.Equal(BuiltinRules.Version, maintenance.SeededVersion());
+        Assert.Equal(0, await maintenance.SeedBuiltinRulesAsync(app.Rules));
+    }
+
+    [Fact]
+    public async Task A_rule_the_user_already_made_for_a_new_builtin_entry_is_left_alone()
+    {
+        using var app = new TestApp(RuntimeHarness.T0);
+        var maintenance = app.Services.GetRequiredService<WorkTrace.App.Runtime.DatabaseMaintenance>();
+        maintenance.WriteSetting(WorkTrace.App.Runtime.DatabaseMaintenance.BuiltinSeededKey, "1");
+        var topic = await app.TopicAsync("acme");
+        await app.Rules.CreateAsync(new Rule
+        {
+            Action = RuleAction.AssignTopic,
+            TopicId = topic.Id,
+            Field = RuleField.Domain,
+            Match = MatchType.Suffix,
+            Pattern = "twitch.tv",
+            Priority = 100,
+            Origin = RuleOrigin.Manual,
+            Enabled = true,
+        });
+
+        await maintenance.SeedBuiltinRulesAsync(app.Rules);
+
+        var twitch = Assert.Single(await app.Rules.GetAllAsync(), r => r.Pattern == "twitch.tv");
+        Assert.Equal(RuleAction.AssignTopic, twitch.Action);
+    }
 }

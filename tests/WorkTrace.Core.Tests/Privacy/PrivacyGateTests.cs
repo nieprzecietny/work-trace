@@ -241,7 +241,7 @@ public sealed class PrivacyGateTests
     [InlineData("windowsterminal", PrivacyClass.Business)]
     [InlineData("notepad++", PrivacyClass.Business)]
     [InlineData("chrome", PrivacyClass.Unknown)]
-    [InlineData("spotify", PrivacyClass.Unknown)]
+    [InlineData("vlc", PrivacyClass.Unknown)]
     public void Builtin_rules_mark_work_tools_as_business(string process, PrivacyClass expected)
     {
         var policy = new PrivacyPolicy(BuiltinRules.All, false);

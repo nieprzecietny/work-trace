@@ -14,10 +14,19 @@ namespace WorkTrace.Core.Privacy;
 /// (default priority 100) win. MarkPrivate rules come first in the list. Domain rules use Field Domain with
 /// Match Suffix, which the matcher evaluates on label boundaries ("mbank.pl" matches "online.mbank.pl" but not
 /// "notmbank.pl"). No title keywords: they misfire on work content (a client's "bank" project, a "dating" app).
+/// <para>
+/// The list is versioned (<see cref="Version"/>). A database remembers the version it was seeded with and later
+/// receives only the entries added since (<see cref="AddedAfter"/>), so rules the user deleted do not come back.
+/// Sites that are private for some people and work for others are deliberately left out: YouTube carries tutorials
+/// as well as entertainment, and a private rule would make its videos impossible to assign to a topic.
+/// </para>
 /// </remarks>
 public static class BuiltinRules
 {
     public const int Priority = 900;
+
+    /// <summary>Version of this list. Raise it when adding entries and give the new entries that version.</summary>
+    public const int Version = 2;
 
     /// <summary>Work and infrastructure tools (process names, lower-case, without ".exe").</summary>
     public static IReadOnlyList<string> BusinessProcesses { get; } =
@@ -40,9 +49,10 @@ public static class BuiltinRules
         "servermanager", "procexp", "procexp64", "procmon", "procmon64",
     ];
 
-    /// <summary>Personal domains: banking and payments, webmail, social and messengers, health, dating, adult.</summary>
-    public static IReadOnlyList<(string Domain, string Category)> PrivateDomains { get; } = Build(
-        ("Bankowość", [
+    /// <summary>Personal domains by category, with the list version that introduced the category.</summary>
+    private static readonly (string Category, int Since, string[] Domains)[] PrivateDomainGroups =
+    [
+        ("Bankowość", 1, [
             // Polish banks and payments.
             "pkobp.pl", "ipko.pl", "inteligo.pl", "mbank.pl", "santander.pl", "pekao.com.pl", "pekao24.pl",
             "ing.pl", "ingbank.pl", "bankmillennium.pl", "aliorbank.pl", "credit-agricole.pl", "citibank.pl",
@@ -56,58 +66,80 @@ public static class BuiltinRules
             "ing.de", "bnpparibas.net", "americanexpress.com", "capitalone.com", "schwab.com", "fidelity.com",
             "vanguard.com", "coinbase.com", "binance.com", "kraken.com",
         ]),
-        ("Poczta prywatna", [
+        ("Poczta prywatna", 1, [
             "mail.google.com", "outlook.live.com", "mail.yahoo.com", "mail.aol.com", "mail.proton.me",
             "protonmail.com", "tuta.com", "tutanota.com", "gmx.net", "gmx.com", "mail.ru", "icloud.com",
             "poczta.onet.pl", "poczta.wp.pl", "poczta.o2.pl", "poczta.interia.pl", "poczta.gazeta.pl",
             "poczta.op.pl", "mail.zoho.eu",
         ]),
-        ("Społeczności i komunikatory", [
+        ("Społeczności i komunikatory", 1, [
             "facebook.com", "messenger.com", "instagram.com", "threads.net", "tiktok.com", "x.com", "twitter.com",
             "reddit.com", "snapchat.com", "pinterest.com", "tumblr.com", "bsky.app", "mastodon.social",
             "whatsapp.com", "web.whatsapp.com", "telegram.org", "web.telegram.org", "discord.com", "signal.org",
             "wykop.pl", "nk.pl", "vk.com",
         ]),
-        ("Zdrowie", [
+        ("Zdrowie", 1, [
             "pacjent.gov.pl", "luxmed.pl", "medicover.pl", "enel.pl", "znanylekarz.pl", "diag.pl",
             "alab.com.pl", "synevo.pl", "doz.pl", "gemini.pl", "mychart.org", "mychart.com", "nhs.uk",
             "doctolib.de", "doctolib.fr", "zocdoc.com", "healthvault.com", "betterhelp.com", "talkspace.com",
         ]),
-        ("Randki", [
+        ("Randki", 1, [
             "tinder.com", "badoo.com", "bumble.com", "okcupid.com", "match.com", "hinge.co", "happn.com",
             "grindr.com", "sympatia.pl", "edarling.pl", "elitesingles.com", "parship.com", "parship.pl",
             "lovoo.com", "fetlife.com", "ashleymadison.com",
         ]),
-        ("Treści dla dorosłych", [
+        ("Treści dla dorosłych", 1, [
             "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com",
             "spankbang.com", "eporner.com", "tube8.com", "onlyfans.com", "fansly.com", "chaturbate.com",
             "stripchat.com", "bongacams.com", "livejasmin.com", "cam4.com", "brazzers.com", "rule34.xxx",
-        ]));
+        ]),
+        ("Rozrywka", 2, [
+            "netflix.com", "twitch.tv", "spotify.com",
+        ]),
+    ];
 
-    public static IReadOnlyList<Rule> All { get; } = CreateAll();
+    /// <summary>Personal applications (process names): their window titles would otherwise queue up for triage.</summary>
+    private static readonly (string Process, string Category, int Since)[] PrivateProcessEntries =
+    [
+        // The desktop player puts the current track into its window title, one new title per song.
+        ("spotify", "Rozrywka", 2),
+    ];
 
-    private static Rule[] CreateAll()
+    /// <summary>Personal domains: banking and payments, webmail, social and messengers, health, dating, adult, entertainment.</summary>
+    public static IReadOnlyList<(string Domain, string Category)> PrivateDomains { get; } =
+        [.. PrivateDomainGroups.SelectMany(group => group.Domains.Select(domain => (domain, group.Category)))];
+
+    /// <summary>Personal applications (process names, lower-case, without ".exe").</summary>
+    public static IReadOnlyList<string> PrivateProcesses { get; } = [.. PrivateProcessEntries.Select(entry => entry.Process)];
+
+    private static readonly (Rule Rule, int Since)[] Entries = CreateEntries();
+
+
+    public static IReadOnlyList<Rule> All { get; } = [.. Entries.Select(entry => entry.Rule)];
+
+    /// <summary>The rules that joined the list after <paramref name="version"/>, in list order.</summary>
+    public static IReadOnlyList<Rule> AddedAfter(int version) =>
+        [.. Entries.Where(entry => entry.Since > version).Select(entry => entry.Rule)];
+
+    private static (Rule, int)[] CreateEntries()
     {
-        var rules = new List<Rule>();
-        foreach (var (domain, category) in PrivateDomains)
+        var entries = new List<(Rule, int)>();
+        foreach (var (category, since, domains) in PrivateDomainGroups)
         {
-            rules.Add(new Rule
+            foreach (var domain in domains)
             {
-                Id = 0,
-                Action = RuleAction.MarkPrivate,
-                Field = RuleField.Domain,
-                Match = MatchType.Suffix,
-                Pattern = domain,
-                Priority = Priority,
-                Origin = RuleOrigin.Builtin,
-                Enabled = true,
-                Note = $"Wbudowana: {category}",
-            });
+                entries.Add((Private(RuleField.Domain, MatchType.Suffix, domain, category), since));
+            }
+        }
+
+        foreach (var (process, category, since) in PrivateProcessEntries)
+        {
+            entries.Add((Private(RuleField.Process, MatchType.Equals, process, category), since));
         }
 
         foreach (var process in BusinessProcesses)
         {
-            rules.Add(new Rule
+            entries.Add((new Rule
             {
                 Id = 0,
                 Action = RuleAction.MarkBusiness,
@@ -118,12 +150,22 @@ public static class BuiltinRules
                 Origin = RuleOrigin.Builtin,
                 Enabled = true,
                 Note = "Wbudowana: narzędzie pracy",
-            });
+            }, 1));
         }
 
-        return [.. rules];
+        return [.. entries];
     }
 
-    private static (string, string)[] Build(params (string Category, string[] Domains)[] groups) =>
-        [.. groups.SelectMany(group => group.Domains.Select(domain => (domain, group.Category)))];
+    private static Rule Private(RuleField field, MatchType match, string pattern, string category) => new()
+    {
+        Id = 0,
+        Action = RuleAction.MarkPrivate,
+        Field = field,
+        Match = match,
+        Pattern = pattern,
+        Priority = Priority,
+        Origin = RuleOrigin.Builtin,
+        Enabled = true,
+        Note = $"Wbudowana: {category}",
+    };
 }
