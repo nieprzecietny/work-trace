@@ -53,5 +53,7 @@ This machine is the user's real workstation. Their window titles, URLs, hosts, p
   changing it; work around it locally only when the workaround stays inside your own files.
 - Stay inside the directories you were given. Do not add projects, and do not change another project's
   package references.
-- Local commits only. Never push, never add a remote, never publish anything.
+- Commit locally. The repository is public at github.com/nieprzecietny/work-trace: push, tag or publish anything
+  only when the owner asks for exactly that, in that request. Before a push, check what the new commits add for
+  real desktop content, private paths and addresses.
 - UI text is Polish; code, comments and identifiers are English.
