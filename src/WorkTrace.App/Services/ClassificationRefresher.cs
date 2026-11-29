@@ -11,7 +11,9 @@ public interface IClassificationRefresher
 {
     /// <summary>
     /// Runs one classification pass over every stored signal, replaces the stored assignments and stores the new
-    /// suggestions. Calls are serialized; safe to call from any thread.
+    /// suggestions. A topic rule is also a triage decision (design section 2.3): every Unknown signal the pass
+    /// assigned by a rule becomes Business, so it leaves the triage queue. Calls are serialized; safe to call
+    /// from any thread.
     /// </summary>
     Task RefreshAsync(CancellationToken ct = default);
 }
@@ -56,10 +58,36 @@ public sealed class ClassificationRefresher(
             {
                 await suggestions.AddIfNewAsync(suggestion, ct);
             }
+
+            await MarkRuleHitsBusinessAsync(signals, output.Assignments, ct);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// The user made or accepted the topic rule, so what it assigns is work: an Unknown signal with a rule hit
+    /// becomes Business. Without this it would stay in the triage queue although its topic is decided, and
+    /// retention would later take its content and its time away from the topic. A label does not do this, and
+    /// neither does the model, which never sees Unknown signals.
+    /// </summary>
+    private async Task MarkRuleHitsBusinessAsync(IReadOnlyList<Signal> signals, IReadOnlyList<Assignment> result, CancellationToken ct)
+    {
+        var ruleHits = result.Where(a => !a.IsScoped && a.Method == AssignmentMethod.Rule).Select(a => a.SignalId).ToHashSet();
+        foreach (var signal in signals)
+        {
+            if (signal.Privacy != PrivacyClass.Unknown || signal.Identity.IsPlaceholder || !ruleHits.Contains(signal.Id))
+            {
+                continue;
+            }
+
+            // Read again: the user may have ignored the signal or marked it private while this pass was running.
+            if (await tracking.FindSignalAsync(signal.Id, ct) is { Privacy: PrivacyClass.Unknown })
+            {
+                await tracking.SetPrivacyAsync(signal.Id, PrivacyClass.Business, ct);
+            }
         }
     }
 

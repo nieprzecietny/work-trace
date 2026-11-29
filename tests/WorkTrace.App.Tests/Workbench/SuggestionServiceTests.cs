@@ -1,3 +1,4 @@
+using WorkTrace.App.Services;
 using WorkTrace.App.Workbench;
 using WorkTrace.Core.Model;
 using static WorkTrace.App.Tests.Workbench.WorkbenchHost;
@@ -128,6 +129,64 @@ public sealed class SuggestionServiceTests
         Assert.Equal(AssignmentMethod.Rule, (await host.UnscopedAsync(a.Id))!.Method);
         Assert.Equal(acme.Id, (await host.UnscopedAsync(b.Id))!.TopicId);
         Assert.Equal(Disposition.Unassigned, (await host.UnscopedAsync(c.Id))!.Disposition);
+    }
+
+    [Fact]
+    public async Task Accepting_a_rule_suggestion_takes_the_signals_it_covers_out_of_triage_at_once()
+    {
+        await using var host = await CreateAsync();
+        var acme = await host.TopicAsync("acme");
+        var ticket = Tab("tickets.acme.example", "Zgłoszenie 42");
+        var backlog = Tab("tickets.acme.example", "Lista zgłoszeń");
+        var news = Tab("news.example", "Wiadomości dnia");
+        var portal = Tab("tickets.acme.example", "Panel klienta", PrivacyClass.Business);
+        await host.FocusAsync(ticket, At(9, 0), At(9, 30));
+        await host.FocusAsync(backlog, At(9, 30), At(10, 0));
+        await host.FocusAsync(news, At(10, 0), At(10, 15));
+        await host.FocusAsync(portal, At(10, 15), At(10, 30));
+        await host.Refresher.RefreshAsync();
+        var before = await host.Triage.GetAsync();
+        Assert.Equal(3, before.UnknownTotal);
+        Assert.Equal(1, before.UnassignedTotal);
+        var proposed = new Rule
+        {
+            Action = RuleAction.AssignTopic,
+            TopicId = acme.Id,
+            Field = RuleField.Domain,
+            Match = MatchType.Equals,
+            Pattern = "tickets.acme.example",
+            Origin = RuleOrigin.Mined,
+        };
+        await host.Suggestions.AddIfNewAsync(new Suggestion
+        {
+            Kind = SuggestionKind.NewRule,
+            TopicId = acme.Id,
+            PayloadJson = SuggestionPayload.Serialize(new NewRulePayload(proposed, 3, 1.0)),
+            DedupKey = "rule:AssignTopic::Domain:Equals:tickets.acme.example:" + acme.Id,
+        });
+        var row = Assert.Single((await host.SuggestionService.GetAsync()).Rules);
+        host.Changes.Clear();
+
+        var assigned = await host.SuggestionService.AcceptRuleAsync(row.Id);
+
+        // No further refresh: the queue follows the rule when the call returns.
+        Assert.Equal(3, assigned);
+        var after = await host.Triage.GetAsync();
+        Assert.Equal((await host.SignalAsync(news)).Id, Assert.Single(after.Unknown).SignalId);
+        Assert.Equal(1, after.UnknownTotal);
+        Assert.Empty(after.Unassigned);
+        Assert.Equal(1, (await host.Counters.GetAsync()).Unknown);
+        foreach (var covered in new[] { ticket, backlog, portal })
+        {
+            var signal = await host.SignalAsync(covered);
+            Assert.Equal(PrivacyClass.Business, signal.Privacy);
+            var assignment = await host.UnscopedAsync(signal.Id);
+            Assert.Equal(AssignmentMethod.Rule, assignment!.Method);
+            Assert.Equal(acme.Id, assignment.TopicId);
+        }
+
+        Assert.Equal(PrivacyClass.Unknown, (await host.SignalAsync(news)).Privacy);
+        Assert.Contains(AppChange.Data, host.Changes);
     }
 
     [Fact]

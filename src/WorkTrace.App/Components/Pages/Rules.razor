@@ -4,6 +4,7 @@
 @inject ITopicStore TopicStore
 @inject IRuleMatcher Matcher
 @inject IAppControl Control
+@inject WorkTrace.App.Workbench.ISignalLabeler Labeler
 
 <PageTitle>Reguły – WorkTrace</PageTitle>
 
@@ -21,7 +22,8 @@
 }
 else
 {
-    <p class="muted">Reguły przypisują zapisane sygnały do tematów. Pierwsza pasująca włączona reguła wygrywa (niższy priorytet najpierw); etykiety mają pierwszeństwo przed regułami.</p>
+    <p class="muted">Reguły przypisują zapisane sygnały do tematów. Pierwsza pasująca włączona reguła wygrywa (niższy priorytet najpierw); etykiety mają pierwszeństwo przed regułami.
+        Sygnał objęty regułą jest traktowany jako praca i nie czeka na liście „Do oznaczenia”.</p>
 }
 
 <div class="toolbar">
@@ -319,7 +321,7 @@ else
             }
 
             _edit = null;
-            await Control.NotifyChangedAsync(AppChange.Data);
+            await ChangedAsync(rule);
             await LoadAsync();
         }
         catch (InvalidOperationException ex)
@@ -331,7 +333,7 @@ else
     private async Task ToggleAsync(Rule rule)
     {
         await RuleStore.UpdateAsync(rule with { Enabled = !rule.Enabled });
-        await Control.NotifyChangedAsync(AppChange.Data);
+        await ChangedAsync(rule);
         await LoadAsync();
     }
 
@@ -340,9 +342,17 @@ else
         _confirmDelete = null;
         await RuleStore.DeleteAsync(rule.Id);
         Show("Usunięto regułę.", false);
-        await Control.NotifyChangedAsync(AppChange.Data);
+        await ChangedAsync(rule);
         await LoadAsync();
     }
+
+    /// <summary>
+    /// A topic rule decides assignments, so they are recomputed before the other pages hear of the change: the
+    /// triage list they reload already follows the rule. A privacy rule only acts on what is captured next.
+    /// </summary>
+    private Task ChangedAsync(Rule rule) => rule.Action == RuleAction.AssignTopic
+        ? Labeler.RefreshAsync()
+        : Control.NotifyChangedAsync(AppChange.Data);
 
     private void Show(string message, bool isError)
     {

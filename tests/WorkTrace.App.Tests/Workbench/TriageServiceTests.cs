@@ -215,6 +215,74 @@ public sealed class TriageServiceTests
     }
 
     [Fact]
+    public async Task A_signal_captured_after_a_topic_rule_was_made_does_not_wait_in_the_queue()
+    {
+        await using var host = await CreateAsync();
+        var acme = await host.TopicAsync("acme");
+        await host.Rules.CreateAsync(new Rule
+        {
+            Action = RuleAction.AssignTopic,
+            TopicId = acme.Id,
+            Field = RuleField.Domain,
+            Match = MatchType.Equals,
+            Pattern = "tickets.acme.example",
+        });
+        var covered = Tab("tickets.acme.example", "Zgłoszenie 43");
+        var other = Tab("forum.example", "Forum");
+        await host.FocusAsync(covered, At(9, 0), At(9, 20));
+        await host.FocusAsync(other, At(9, 20), At(9, 30));
+
+        // The pass the background job runs after new signals were stored.
+        await host.Refresher.RefreshAsync();
+
+        var view = await host.Triage.GetAsync();
+        Assert.Equal((await host.SignalAsync(other)).Id, Assert.Single(view.Unknown).SignalId);
+        Assert.Empty(view.Unassigned);
+        var signal = await host.SignalAsync(covered);
+        Assert.Equal(PrivacyClass.Business, signal.Privacy);
+        Assert.Equal(acme.Id, (await host.UnscopedAsync(signal.Id))!.TopicId);
+
+        // Seen again by the capture loop as Unknown: the decision stays.
+        await host.FocusAsync(covered, At(11, 0), At(11, 5));
+        await host.Refresher.RefreshAsync();
+        Assert.Equal(PrivacyClass.Business, (await host.SignalAsync(covered)).Privacy);
+    }
+
+    [Fact]
+    public async Task Only_a_hit_of_an_enabled_topic_rule_takes_a_signal_out_of_the_queue()
+    {
+        await using var host = await CreateAsync();
+        var acme = await host.TopicAsync("acme");
+        var rule = await host.Rules.CreateAsync(new Rule
+        {
+            Action = RuleAction.AssignTopic,
+            TopicId = acme.Id,
+            Field = RuleField.Text,
+            Match = MatchType.Contains,
+            Pattern = "acme",
+            Enabled = false,
+        });
+        var waiting = Window("notes", "Oferta acme", PrivacyClass.Unknown);
+        var ignored = Window("solitaire", "Pasjans acme", PrivacyClass.Ignored);
+        await host.FocusAsync(waiting, At(9, 0), At(9, 10));
+        await host.FocusAsync(ignored, At(9, 10), At(9, 20));
+
+        await host.Refresher.RefreshAsync();
+
+        Assert.Equal(PrivacyClass.Unknown, (await host.SignalAsync(waiting)).Privacy);
+        Assert.Single((await host.Triage.GetAsync()).Unknown);
+
+        await host.Rules.UpdateAsync(rule with { Enabled = true });
+        await host.Refresher.RefreshAsync();
+
+        Assert.Equal(PrivacyClass.Business, (await host.SignalAsync(waiting)).Privacy);
+        Assert.Empty((await host.Triage.GetAsync()).Unknown);
+        // A rule never overrides the decision to ignore a signal.
+        Assert.Equal(PrivacyClass.Ignored, (await host.SignalAsync(ignored)).Privacy);
+        Assert.Equal(Disposition.Ignored, (await host.UnscopedAsync((await host.SignalAsync(ignored)).Id))!.Disposition);
+    }
+
+    [Fact]
     public async Task Group_assignment_without_rule_only_labels()
     {
         await using var host = await CreateAsync();

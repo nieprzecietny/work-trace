@@ -180,8 +180,13 @@ else
     private Task AcceptSignalAsync(SignalSuggestionRow row, long? topic) =>
         RunAsync(() => SuggestionSvc.AcceptSignalAsync(row.Id, topic), "Zaakceptowano sugestię.");
 
-    private Task AcceptRuleAsync(RuleSuggestionRow row) =>
-        RunAsync(() => SuggestionSvc.AcceptRuleAsync(row.Id), "Utworzono regułę.");
+    private Task AcceptRuleAsync(RuleSuggestionRow row) => RunAsync(async () =>
+    {
+        var count = await SuggestionSvc.AcceptRuleAsync(row.Id);
+        return count == 0
+            ? "Utworzono regułę."
+            : $"Utworzono regułę. Przypisała temat {count} {(count == 1 ? "sygnałowi" : "sygnałom")}.";
+    });
 
     private Task AcceptGroupAsync(GroupSuggestionRow row, long? topic) => RunAsync(async () =>
     {

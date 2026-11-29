@@ -62,8 +62,11 @@ public interface ISuggestionService
     /// <summary>AssignSignal: an unscoped label ("zaakceptowana sugestia") with the proposed or <paramref name="topicId"/> topic.</summary>
     Task AcceptSignalAsync(long suggestionId, long? topicId = null, CancellationToken ct = default);
 
-    /// <summary>NewRule: creates the rule from the payload (origin Mined, enabled).</summary>
-    Task AcceptRuleAsync(long suggestionId, CancellationToken ct = default);
+    /// <summary>
+    /// NewRule: creates the rule from the payload (origin Mined, enabled) and applies it at once, so the signals
+    /// it covers have left the triage queue when this returns. Returns the number of signals the rule assigns.
+    /// </summary>
+    Task<int> AcceptRuleAsync(long suggestionId, CancellationToken ct = default);
 
     /// <summary>AssignGroup: labels every listed Business signal. Returns the number of labels.</summary>
     Task<int> AcceptGroupAsync(long suggestionId, long? topicId = null, CancellationToken ct = default);
@@ -167,7 +170,7 @@ public sealed class SuggestionService(
         await labeler.RefreshAsync(ct);
     }
 
-    public async Task AcceptRuleAsync(long suggestionId, CancellationToken ct = default)
+    public async Task<int> AcceptRuleAsync(long suggestionId, CancellationToken ct = default)
     {
         var s = await PendingAsync(suggestionId, SuggestionKind.NewRule, ct);
         var payload = RulePayload(s) ?? throw new InvalidOperationException("Nie można odczytać proponowanej reguły.");
@@ -188,9 +191,10 @@ public sealed class SuggestionService(
             throw new InvalidOperationException(error);
         }
 
-        await rules.CreateAsync(rule, ct);
+        var created = await rules.CreateAsync(rule, ct);
         await suggestions.SetStatusAsync(s.Id, SuggestionStatus.Accepted, ct);
         await labeler.RefreshAsync(ct);
+        return (await assignments.GetAllAsync(ct)).Count(a => !a.IsScoped && a.RuleId == created.Id);
     }
 
     public async Task<int> AcceptGroupAsync(long suggestionId, long? topicId = null, CancellationToken ct = default)
