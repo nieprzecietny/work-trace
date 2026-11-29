@@ -280,30 +280,46 @@ public sealed class TrackingStoreTests(ITestOutputHelper output) : DbTestBase
         var signals = Enumerable.Range(0, 50).Select(i => Sig($"acme-{i}")).ToList();
         await Apply(T(0), started: signals.Select(s => Start(s, SpanKind.Present, T(0))).ToList());
 
+        // The overlap must not depend on how fast the machine schedules the tasks: the reader is known to be
+        // running before the first write, and the writers keep writing until reads have completed among their
+        // writes (or give up after a bounded number of writes, which then fails the test).
+        const int minWrites = 25;
+        const int maxWrites = 2000;
+        const int readsDuringWrites = 3;
         using var cts = new CancellationTokenSource();
+        var reads = new System.Runtime.CompilerServices.StrongBox<int>();
+        var readerRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reader = Task.Run(async () =>
         {
-            var reads = 0;
             while (!cts.IsCancellationRequested)
             {
                 await Tracking.GetSpansAsync(T(-1), T(1000));
                 await Tracking.GetUsageAsync(T(-1), T(1000));
-                reads++;
+                Interlocked.Increment(ref reads.Value);
+                readerRunning.TrySetResult();
             }
-
-            return reads;
         });
+        await readerRunning.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var readsBefore = Volatile.Read(ref reads.Value);
 
         var writers = Enumerable.Range(1, 4).Select(w => Task.Run(async () =>
         {
-            for (var i = 1; i <= 25; i++)
+            for (var i = 1; i <= maxWrites; i++)
             {
+                if (i > minWrites && Volatile.Read(ref reads.Value) >= readsBefore + readsDuringWrites)
+                {
+                    break;
+                }
+
                 await Apply(T(i * 2), updates: [signals[(w * i) % signals.Count]]);
             }
         })).ToList();
         await Task.WhenAll(writers);
         await cts.CancelAsync();
-        Assert.True(await reader > 0);
+
+        // Awaiting the reader rethrows a read that failed.
+        await reader;
+        Assert.True(Volatile.Read(ref reads.Value) >= readsBefore + readsDuringWrites, "No read completed while the writers were writing.");
         Assert.Equal(50, Scalar("SELECT COUNT(*) FROM span WHERE is_open = 1"));
     }
 }
