@@ -14,6 +14,12 @@ public sealed class SingleInstance : IDisposable
     private readonly bool _owned;
     private RegisteredWaitHandle? _registration;
 
+    /// <summary>Fixed, user-independent name; must match AppMutex in packaging/installer/WorkTrace.iss.</summary>
+    internal const string RunningMutexName = @"Local\WorkTrace.App.Running";
+
+    /// <summary>Lives as long as the process; the handle is closed by Windows on exit.</summary>
+    private static Mutex? RunningMarker { get; set; }
+
     private SingleInstance(Mutex mutex, EventWaitHandle activate, bool owned)
     {
         _mutex = mutex;
@@ -30,6 +36,10 @@ public sealed class SingleInstance : IDisposable
     /// </param>
     public static SingleInstance Acquire(bool demo, int? demoPort = null)
     {
+        // Held only so the classic installer (AppMutex in packaging/installer/WorkTrace.iss) can see that the program
+        // runs in this session and ask to close it before replacing or removing its files.
+        RunningMarker ??= new Mutex(initiallyOwned: false, RunningMutexName);
+
         var name = $@"Local\WorkTrace.App.{ScopeOf(demo, demoPort)}";
         var mutex = new Mutex(initiallyOwned: true, name, out var createdNew);
         var activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".activate");

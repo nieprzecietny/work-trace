@@ -1,0 +1,93 @@
+name: Release
+
+# Builds the Store package (unsigned MSIX), the classic installer and a portable zip for a version tag and attaches
+# them to the GitHub release. No secrets: the Store signs the MSIX itself. See docs/packaging.md.
+#
+# Repository variables (Settings -> Secrets and variables -> Actions -> Variables), from Partner Center ->
+# Product identity; the dev defaults are used when they are not set:
+#   MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME, MSIX_DISPLAY_NAME
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'WorkTrace.Dev' }}
+      MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=WorkTrace Dev' }}
+      MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'WorkTrace Dev' }}
+      MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME || 'WorkTrace' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Check that the tag matches the version
+        shell: powershell
+        run: |
+          [xml]$props = Get-Content Directory.Build.props -Raw
+          $version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props."
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test
+        run: dotnet test WorkTrace.sln --nologo --filter "Category!=Live"
+
+      - name: Build MSIX
+        shell: powershell
+        run: >
+          ./packaging/build-msix.ps1
+          -IdentityName "$env:MSIX_IDENTITY_NAME"
+          -Publisher "$env:MSIX_PUBLISHER"
+          -PublisherDisplayName "$env:MSIX_PUBLISHER_DISPLAY_NAME"
+          -DisplayName "$env:MSIX_DISPLAY_NAME"
+
+      # Inno Setup comes from NuGet (Tools.InnoSetup). Should that fail, the runner's preinstalled copy works too:
+      # -IsccPath "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+      - name: Build installer
+        shell: powershell
+        run: ./packaging/build-installer.ps1
+
+      - name: Build portable zip
+        shell: powershell
+        run: |
+          Compress-Archive -Path .artifacts/publish/win-x64/* -DestinationPath ".artifacts/WorkTrace-$env:VERSION-win-x64-portable.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worktrace-${{ env.VERSION }}
+          path: |
+            .artifacts/msix/*.msix
+            .artifacts/installer/*.exe
+            .artifacts/*-portable.zip
+          if-no-files-found: error
+
+      - name: Attach to the GitHub release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gh reports a missing release on stderr; that must not abort the step.
+          $ErrorActionPreference = 'Continue'
+          $files = @(
+            (Get-Item .artifacts/msix/*.msix).FullName
+            (Get-Item .artifacts/installer/*.exe).FullName
+            (Get-Item .artifacts/*-portable.zip).FullName
+          )
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME @files --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME @files --title "WorkTrace $env:VERSION" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh failed with exit code $LASTEXITCODE." }

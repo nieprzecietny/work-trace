@@ -2,6 +2,7 @@
 @inject ISettingsStore SettingsStore
 @inject IAutostart Autostart
 @inject IConsoleTitleSetup ConsoleTitle
+@inject IPackageInfo Package
 @inject IAppControl Control
 @inject AppMode Mode
 @inject WorkTrace.App.Hosting.DashboardEndpoint Endpoint
@@ -98,10 +99,17 @@ else if (_saved)
         <section class="card">
             <h2>System</h2>
             <div class="form-grid">
-                <label class="check">
-                    <input type="checkbox" @bind="f.Autostart" /> Uruchamiaj przy logowaniu
-                    @if (Mode.IsDemo) { <span class="muted small"> (tryb demo: rejestr nie jest zmieniany)</span> }
-                </label>
+                @if (Package.IsPackaged)
+                {
+                    <p class="muted small">@PackagedNotes.Autostart <a href="@PackagedNotes.StartupAppsUri">Otwórz ustawienia autostartu</a></p>
+                }
+                else
+                {
+                    <label class="check">
+                        <input type="checkbox" @bind="f.Autostart" /> Uruchamiaj przy logowaniu
+                        @if (Mode.IsDemo) { <span class="muted small"> (tryb demo: rejestr nie jest zmieniany)</span> }
+                    </label>
+                }
                 <label>Port panelu (0 = automatyczny) <input type="number" min="0" max="65535" @bind="f.DashboardPort" /></label>
             </div>
             <p class="muted small">Panel działa pod adresem @Endpoint.BaseUrl. Zmiana portu obowiązuje po ponownym uruchomieniu.</p>
@@ -123,12 +131,20 @@ else if (_saved)
         nie da się ustalić, która powłoka należy do której karty, więc katalog musi być widoczny w tytule karty.
         Historia poleceń nie jest czytana.
     </p>
-    <label class="check">
-        <input type="checkbox" checked="@_consoleTitle" @onchange="ToggleConsoleTitle" />
-        Pokazuj katalog w tytule konsoli <code>cmd</code> (zmienna użytkownika <code>PROMPT</code>)
-        @if (Mode.IsDemo) { <span class="muted small note">(tryb demo: nic nie jest zmieniane)</span> }
-    </label>
-    <p class="muted small">Dotyczy konsol otwartych po zmianie. Własny prompt zostaje zachowany, a wyłączenie przywraca poprzedni stan.</p>
+    @if (Package.IsPackaged)
+    {
+        <p class="small">@PackagedNotes.ConsoleTitle</p>
+        <pre class="snippet">@PackagedNotes.SetxCommand(Environment.GetEnvironmentVariable("PROMPT"))</pre>
+    }
+    else
+    {
+        <label class="check">
+            <input type="checkbox" checked="@_consoleTitle" @onchange="ToggleConsoleTitle" />
+            Pokazuj katalog w tytule konsoli <code>cmd</code> (zmienna użytkownika <code>PROMPT</code>)
+            @if (Mode.IsDemo) { <span class="muted small note">(tryb demo: nic nie jest zmieniane)</span> }
+        </label>
+        <p class="muted small">Dotyczy konsol otwartych po zmianie. Własny prompt zostaje zachowany, a wyłączenie przywraca poprzedni stan.</p>
+    }
     @if (_consoleMessage is not null)
     {
         <div class="alert @(_consoleError ? "alert-error" : "alert-ok")">@_consoleMessage</div>
@@ -149,7 +165,7 @@ else if (_saved)
         <div class="alert alert-error">Aplikacja działa z uprawnieniami administratora: Office poda tylko tytuły dokumentów, bez ścieżek.</div>
     }
     <div class="diagnostics-list">
-        <div>Katalog danych: <code class="path">@Runtime.DataDirectory</code>@if (Runtime.IsDemo) { <span class="muted small note">(tymczasowy katalog demo, usuwany przy zamknięciu)</span> }</div>
+        <div>Katalog danych: <code class="path">@Runtime.DataDirectory</code>@if (Runtime.IsDemo) { <span class="muted small note">(tymczasowy katalog demo, usuwany przy zamknięciu)</span> }@if (Package.IsPackaged) { <span class="muted small note">@PackagedNotes.DataDirectory</span> }</div>
         <div>
             Model:
             @if (Services.GetService<ITopicClassifier>()?.Info is { } info)

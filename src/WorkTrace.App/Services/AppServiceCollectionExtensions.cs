@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkTrace.App.Reports;
 using WorkTrace.App.Workbench;
 
@@ -12,6 +13,8 @@ public static class AppServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddWorkTraceAppServices(this IServiceCollection services)
     {
+        // Not replaced in demo mode: the settings page should show what the installed build would show.
+        services.TryAddSingleton<IPackageInfo, Kernel32PackageInfo>();
         services.AddSingleton<AppControlService>();
         services.AddSingleton<IAppControl>(sp => sp.GetRequiredService<AppControlService>());
         services.AddSingleton<IReportService, ReportService>();
