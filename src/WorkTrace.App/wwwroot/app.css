@@ -87,6 +87,10 @@ label.check { display: inline-flex; gap: .35rem; align-items: center; }
 .grid .notes { color: var(--muted); max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid tr.archived td { color: #999; }
 .grid tfoot td { font-weight: 600; background: #f6f8fa; }
+.rule-groups .category { font-weight: 600; }
+.grid tr.group-rules:hover td { background: var(--card); }
+.grid tr.group-rules > td, .grid tr.group-rules:hover > td { background: #f6f8fa; padding: .5rem .6rem .9rem 1.6rem; }
+.grid tr.group-rules .grid tr:hover td { background: #fafbfc; }
 .topic-code { margin-left: .4rem; }
 .swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .4rem; vertical-align: middle; }
 

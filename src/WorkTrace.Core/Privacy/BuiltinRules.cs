@@ -28,6 +28,9 @@ public static class BuiltinRules
     /// <summary>Version of this list. Raise it when adding entries and give the new entries that version.</summary>
     public const int Version = 2;
 
+    /// <summary>Category of the work tools in <see cref="BusinessProcesses"/>.</summary>
+    public const string BusinessCategory = "Narzędzia pracy";
+
     /// <summary>Work and infrastructure tools (process names, lower-case, without ".exe").</summary>
     public static IReadOnlyList<string> BusinessProcesses { get; } =
     [
@@ -112,29 +115,44 @@ public static class BuiltinRules
     /// <summary>Personal applications (process names, lower-case, without ".exe").</summary>
     public static IReadOnlyList<string> PrivateProcesses { get; } = [.. PrivateProcessEntries.Select(entry => entry.Process)];
 
-    private static readonly (Rule Rule, int Since)[] Entries = CreateEntries();
+    private static readonly (Rule Rule, int Since, string Category)[] Entries = CreateEntries();
 
+    private static readonly Dictionary<(RuleField Field, string Pattern), string> CategoryByTarget = CreateCategoryIndex();
 
     public static IReadOnlyList<Rule> All { get; } = [.. Entries.Select(entry => entry.Rule)];
+
+    /// <summary>The categories in list order: the private ones, then <see cref="BusinessCategory"/>.</summary>
+    public static IReadOnlyList<string> Categories { get; } = [.. Entries.Select(entry => entry.Category).Distinct()];
 
     /// <summary>The rules that joined the list after <paramref name="version"/>, in list order.</summary>
     public static IReadOnlyList<Rule> AddedAfter(int version) =>
         [.. Entries.Where(entry => entry.Since > version).Select(entry => entry.Rule)];
 
-    private static (Rule, int)[] CreateEntries()
+    /// <summary>
+    /// The category of a seeded rule ("Bankowość", "Narzędzia pracy"), found by what the rule targets, so it
+    /// survives edits of the note, the action or the priority. Null for a rule that is not a builtin entry: the
+    /// user's own, or a seeded one whose field or pattern was changed.
+    /// </summary>
+    public static string? CategoryOf(Rule rule) =>
+        rule.Origin == RuleOrigin.Builtin
+        && CategoryByTarget.TryGetValue((rule.Field, rule.Pattern.Trim().ToLowerInvariant()), out var category)
+            ? category
+            : null;
+
+    private static (Rule, int, string)[] CreateEntries()
     {
-        var entries = new List<(Rule, int)>();
+        var entries = new List<(Rule, int, string)>();
         foreach (var (category, since, domains) in PrivateDomainGroups)
         {
             foreach (var domain in domains)
             {
-                entries.Add((Private(RuleField.Domain, MatchType.Suffix, domain, category), since));
+                entries.Add((Private(RuleField.Domain, MatchType.Suffix, domain, category), since, category));
             }
         }
 
         foreach (var (process, category, since) in PrivateProcessEntries)
         {
-            entries.Add((Private(RuleField.Process, MatchType.Equals, process, category), since));
+            entries.Add((Private(RuleField.Process, MatchType.Equals, process, category), since, category));
         }
 
         foreach (var process in BusinessProcesses)
@@ -150,10 +168,21 @@ public static class BuiltinRules
                 Origin = RuleOrigin.Builtin,
                 Enabled = true,
                 Note = "Wbudowana: narzędzie pracy",
-            }, 1));
+            }, 1, BusinessCategory));
         }
 
         return [.. entries];
+    }
+
+    private static Dictionary<(RuleField, string), string> CreateCategoryIndex()
+    {
+        var index = new Dictionary<(RuleField, string), string>();
+        foreach (var (rule, _, category) in Entries)
+        {
+            index.TryAdd((rule.Field, rule.Pattern), category);
+        }
+
+        return index;
     }
 
     private static Rule Private(RuleField field, MatchType match, string pattern, string category) => new()

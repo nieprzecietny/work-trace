@@ -103,45 +103,63 @@ else
     </div>
 }
 
-<table class="grid">
-    <thead>
-        <tr>
-            <th>Priorytet</th><th>Włączona</th><th>@(IsPrivacy ? "Działanie" : "Temat")</th><th>Źródło</th><th>Pole</th>
-            <th>Dopasowanie</th><th>Wzorzec</th><th>Pochodzenie</th><th>Notatka</th><th></th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var rule in Visible)
-        {
-            <tr class="@(rule.Enabled ? "" : "archived")">
-                <td class="num">@rule.Priority</td>
-                <td><input type="checkbox" checked="@rule.Enabled" @onchange="() => ToggleAsync(rule)" title="Włącz / wyłącz" /></td>
-                <td>@(IsPrivacy ? Fmt.Action(rule.Action) : _tree.PathOf(rule.TopicId))</td>
-                <td>@Fmt.Source(rule.Source)</td>
-                <td>@Fmt.Field(rule.Field)</td>
-                <td>@Fmt.Match(rule.Match)</td>
-                <td><code>@rule.Pattern</code></td>
-                <td>@Fmt.Origin(rule.Origin)</td>
-                <td class="notes">@rule.Note</td>
-                <td class="actions">
-                    <button class="btn btn-small" @onclick="() => BeginEdit(rule)">Edytuj</button>
-                    @if (_confirmDelete == rule.Id)
+@if (!IsPrivacy)
+{
+    @RuleTable(Visible.ToList(), "Brak reguł.")
+}
+else
+{
+    <h2>Twoje reguły</h2>
+    @RuleTable(_own, "Brak własnych reguł. Powstają, gdy oznaczysz coś jako prywatne, albo przyciskiem „Nowa reguła”.")
+
+    @if (_groups.Count > 0)
+    {
+        <h2>Listy wbudowane</h2>
+        <p class="muted">Gotowe listy popularnych serwisów i programów. Widać tylko kategorie; „Pokaż” rozwija jedną z nich,
+            gdy chcesz zobaczyć albo zmienić pojedyncze pozycje.</p>
+        <table class="grid rule-groups">
+            <thead>
+                <tr><th>Kategoria</th><th>Działanie</th><th class="num">Pozycji</th><th class="num">Włączonych</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var group in _groups)
+                {
+                    var open = _expanded.Contains(group.Category);
+                    <tr class="group @(group.EnabledCount == 0 ? "archived" : "")">
+                        <td class="category">@group.Category</td>
+                        <td>@(group.Action is { } action ? Fmt.Action(action) : "różne")</td>
+                        <td class="num">@group.Rules.Count</td>
+                        <td class="num">@group.EnabledCount</td>
+                        <td class="actions">
+                            @if (group.EnabledCount < group.Rules.Count)
+                            {
+                                <button class="btn btn-small" @onclick="() => SetGroupAsync(group, true)">Włącz wszystkie</button>
+                            }
+                            @if (group.EnabledCount > 0)
+                            {
+                                @if (_confirmDisable == group.Category)
+                                {
+                                    <button class="btn btn-small btn-danger" @onclick="() => SetGroupAsync(group, false)">Potwierdź wyłączenie</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-small" @onclick="() => _confirmDisable = group.Category">Wyłącz wszystkie</button>
+                                }
+                            }
+                            <button class="btn btn-small" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleExpanded(group.Category)">@(open ? "Zwiń" : "Pokaż")</button>
+                        </td>
+                    </tr>
+                    @if (open)
                     {
-                        <button class="btn btn-small btn-danger" @onclick="() => DeleteAsync(rule)">Potwierdź</button>
+                        <tr class="group-rules">
+                            <td colspan="5">@RuleTable(group.Rules, "")</td>
+                        </tr>
                     }
-                    else
-                    {
-                        <button class="btn btn-small" @onclick="() => _confirmDelete = rule.Id">Usuń</button>
-                    }
-                </td>
-            </tr>
-        }
-        @if (!Visible.Any())
-        {
-            <tr><td colspan="10" class="muted">Brak reguł.</td></tr>
-        }
-    </tbody>
-</table>
+                }
+            </tbody>
+        </table>
+    }
+}
 
 @code {
     private static readonly RuleAction[] PrivacyActions = [RuleAction.MarkPrivate, RuleAction.Ignore, RuleAction.MarkBusiness];
@@ -160,6 +178,53 @@ else
 
     private IEnumerable<Rule> Visible => _rules.Where(r => (r.Action == RuleAction.AssignTopic) != IsPrivacy);
 
+    // The privacy view: the user's own rules in full, the builtin lists folded into categories.
+    private IReadOnlyList<Rule> _own = [];
+    private IReadOnlyList<BuiltinRuleGroup> _groups = [];
+    private readonly HashSet<string> _expanded = [];
+    private string? _confirmDisable;
+
+    private RenderFragment RuleTable(IReadOnlyList<Rule> rules, string empty) =>
+        @<table class="grid">
+            <thead>
+                <tr>
+                    <th>Priorytet</th><th>Włączona</th><th>@(IsPrivacy ? "Działanie" : "Temat")</th><th>Źródło</th><th>Pole</th>
+                    <th>Dopasowanie</th><th>Wzorzec</th><th>Pochodzenie</th><th>Notatka</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var rule in rules)
+                {
+                    <tr class="@(rule.Enabled ? "" : "archived")">
+                        <td class="num">@rule.Priority</td>
+                        <td><input type="checkbox" checked="@rule.Enabled" @onchange="() => ToggleAsync(rule)" title="Włącz / wyłącz" /></td>
+                        <td>@(IsPrivacy ? Fmt.Action(rule.Action) : _tree.PathOf(rule.TopicId))</td>
+                        <td>@Fmt.Source(rule.Source)</td>
+                        <td>@Fmt.Field(rule.Field)</td>
+                        <td>@Fmt.Match(rule.Match)</td>
+                        <td><code>@rule.Pattern</code></td>
+                        <td>@Fmt.Origin(rule.Origin)</td>
+                        <td class="notes">@rule.Note</td>
+                        <td class="actions">
+                            <button class="btn btn-small" @onclick="() => BeginEdit(rule)">Edytuj</button>
+                            @if (_confirmDelete == rule.Id)
+                            {
+                                <button class="btn btn-small btn-danger" @onclick="() => DeleteAsync(rule)">Potwierdź</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-small" @onclick="() => _confirmDelete = rule.Id">Usuń</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (rules.Count == 0)
+                {
+                    <tr><td colspan="10" class="muted">@empty</td></tr>
+                }
+            </tbody>
+        </table>;
+
     protected override async Task OnParametersSetAsync()
     {
         if (_lastView != IsPrivacy)
@@ -168,6 +233,8 @@ else
             _edit = null;
             _message = null;
             _confirmDelete = null;
+            _confirmDisable = null;
+            _expanded.Clear();
         }
 
         await LoadAsync();
@@ -177,6 +244,30 @@ else
     {
         _rules = await RuleStore.GetAllAsync();
         _tree = new TopicTree(await TopicStore.GetAllAsync());
+        (_own, _groups) = BuiltinRuleGroups.Split(_rules.Where(r => r.Action != RuleAction.AssignTopic));
+    }
+
+    private void ToggleExpanded(string category)
+    {
+        _confirmDisable = null;
+        if (!_expanded.Remove(category))
+        {
+            _expanded.Add(category);
+        }
+    }
+
+    /// <summary>Switches a whole builtin category on or off.</summary>
+    private async Task SetGroupAsync(BuiltinRuleGroup group, bool enabled)
+    {
+        _confirmDisable = null;
+        foreach (var rule in group.Rules.Where(r => r.Enabled != enabled))
+        {
+            await RuleStore.UpdateAsync(rule with { Enabled = enabled });
+        }
+
+        Show(enabled ? $"Włączono kategorię „{group.Category}”." : $"Wyłączono kategorię „{group.Category}”.", false);
+        await Control.NotifyChangedAsync(AppChange.Data);
+        await LoadAsync();
     }
 
     private static string Indent(int depth) => new(' ', depth * 3);

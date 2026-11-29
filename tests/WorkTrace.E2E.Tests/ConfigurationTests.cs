@@ -65,6 +65,51 @@ public class ConfigurationTests(DemoApp app)
     }
 
     [Fact]
+    public async Task Builtin_privacy_lists_show_as_categories_until_one_is_unfolded()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/reguly/prywatnosc");
+
+        var groups = page.Locator("table.rule-groups > tbody > tr.group");
+        await Assertions.Expect(groups).ToHaveCountAsync(8);
+        var adult = groups.Filter(new LocatorFilterOptions { HasText = "Treści dla dorosłych" });
+        await Assertions.Expect(adult).ToHaveCountAsync(1);
+        await Assertions.Expect(adult).ToContainTextAsync("prywatne");
+
+        // Folded: no entry of a builtin list is on the page, only the categories and their counts.
+        await Assertions.Expect(page.Locator("table.rule-groups code")).ToHaveCountAsync(0);
+        var text = await page.Locator("body").InnerTextAsync();
+        foreach (var entry in new[] { "mbank.pl", "facebook.com", "tinder.com", "netflix.com" })
+        {
+            Assert.DoesNotContain(entry, text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        await DemoApp.ScreenshotAsync(page, "reguly-prywatnosc-kategorie");
+
+        // Unfolding one category shows its entries; the others stay folded.
+        var entertainment = groups.Filter(new LocatorFilterOptions { HasText = "Rozrywka" });
+        await entertainment.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Pokaż" }).ClickAsync();
+        var entries = page.Locator("table.rule-groups tr.group-rules code");
+        await Assertions.Expect(entries).ToHaveCountAsync(4);
+        await Assertions.Expect(page.Locator("table.rule-groups tr.group-rules")).ToContainTextAsync("netflix.com");
+        Assert.DoesNotContain("mbank.pl", await page.Locator("body").InnerTextAsync(), StringComparison.OrdinalIgnoreCase);
+        await DemoApp.ScreenshotAsync(page, "reguly-prywatnosc-rozwinieta");
+
+        // The whole category is switched off (with a confirmation) and on again.
+        var enabled = entertainment.Locator("td.num").Nth(1);
+        await Assertions.Expect(enabled).ToHaveTextAsync("4");
+        await entertainment.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Wyłącz wszystkie" }).ClickAsync();
+        await entertainment.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Potwierdź wyłączenie" }).ClickAsync();
+        await Assertions.Expect(enabled).ToHaveTextAsync("0");
+        await entertainment.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Włącz wszystkie" }).ClickAsync();
+        await Assertions.Expect(enabled).ToHaveTextAsync("4");
+
+        await entertainment.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Zwiń" }).ClickAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(0);
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
+    [Fact]
     public async Task Settings_are_saved_and_survive_a_reload()
     {
         var page = await app.NewPageAsync();

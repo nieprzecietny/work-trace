@@ -112,6 +112,40 @@ public sealed class BuiltinRulesTests
     }
 
     [Fact]
+    public void Every_builtin_rule_has_a_category_and_the_categories_keep_the_list_order()
+    {
+        Assert.Equal(
+            new[]
+            {
+                "Bankowość", "Poczta prywatna", "Społeczności i komunikatory", "Zdrowie", "Randki", "Treści dla dorosłych",
+                "Rozrywka", BuiltinRules.BusinessCategory,
+            },
+            BuiltinRules.Categories);
+        Assert.All(BuiltinRules.All, rule => Assert.Contains(BuiltinRules.CategoryOf(rule), BuiltinRules.Categories));
+
+        Rule Builtin(string pattern) => BuiltinRules.All.Single(rule => rule.Pattern == pattern);
+        Assert.Equal("Bankowość", BuiltinRules.CategoryOf(Builtin("mbank.pl")));
+        Assert.Equal("Rozrywka", BuiltinRules.CategoryOf(Builtin("netflix.com")));
+        Assert.Equal("Rozrywka", BuiltinRules.CategoryOf(Builtin("spotify")));
+        Assert.Equal(BuiltinRules.BusinessCategory, BuiltinRules.CategoryOf(Builtin("putty")));
+    }
+
+    [Fact]
+    public void The_category_follows_what_the_rule_targets_not_its_note_or_action()
+    {
+        var seeded = BuiltinRules.All.Single(rule => rule.Pattern == "netflix.com") with { Id = 7 };
+
+        // Edits the rules page allows without the rule leaving its category.
+        Assert.Equal("Rozrywka", BuiltinRules.CategoryOf(seeded with { Note = null, Action = RuleAction.Ignore, Priority = 50, Enabled = false }));
+        Assert.Equal("Rozrywka", BuiltinRules.CategoryOf(seeded with { Pattern = " Netflix.com " }));
+
+        // A different target, or a rule the user made, is not a builtin entry.
+        Assert.Null(BuiltinRules.CategoryOf(seeded with { Pattern = "netflix.example" }));
+        Assert.Null(BuiltinRules.CategoryOf(seeded with { Field = RuleField.Text }));
+        Assert.Null(BuiltinRules.CategoryOf(seeded with { Origin = RuleOrigin.Manual }));
+    }
+
+    [Fact]
     public void No_browser_is_marked_business()
     {
         Assert.DoesNotContain(BuiltinRules.All, rule => rule.Action == RuleAction.MarkBusiness

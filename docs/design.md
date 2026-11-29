@@ -45,7 +45,9 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
    Spotify). Sites that are work for some and leisure for others, such as YouTube, are left to triage, because a
    private rule would make their pages impossible to assign to a topic. The list is versioned: a database receives
    only the entries added since it was seeded, and never an entry whose domain or process the user already has a
-   rule for.
+   rule for. The rules page lists the user's own rules by name and shows the builtin lists as categories with
+   counts (banking, adult content, work tools, ...): the entries of a category appear only when the user unfolds
+   it, and a category can be switched off or on as a whole.
 4. Marking a signal private scrubs it retroactively (durations survive, content does not). Untriaged Unknown
    signals lose their content after `UnknownRetentionDays`. In both cases the content is removed from the database
    files, not only from the tables: connections run with `secure_delete` and the WAL is truncated after the purge.
