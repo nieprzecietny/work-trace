@@ -124,6 +124,22 @@ runner the preinstalled `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` works as 
 
 ## Release workflow
 
-`.github/workflows/release.yml` runs on a `v*` tag (the tag must equal `v` + `<Version>`): tests, the unsigned MSIX,
-the installer and a portable zip of the publish folder, uploaded as workflow artifacts and attached to the GitHub
-release. `.github/workflows/ci.yml` builds and runs the non-live tests on every push and pull request.
+`.github/workflows/ci.yml` builds and runs the non-live tests on every push and pull request.
+
+`.github/workflows/release.yml` publishes a version. It runs the tests, builds the installer, a portable zip of
+the same self-contained files and the unsigned MSIX, and creates the GitHub release named after the tag with
+three files attached: the installer, the zip and `SHA256SUMS.txt`. The text at the top of the release comes from
+`packaging/release-notes.md`; GitHub's generated list of changes follows it. The MSIX is kept as a workflow
+artifact only, because it is for the Store and cannot be installed as it is.
+
+To release:
+
+1. Raise `<Version>` in `Directory.Build.props`, commit and push to `main`. The version is the single source: the
+   tag is always `v` + `<Version>`.
+2. Start the workflow, either way:
+   - on GitHub: Actions → Release → Run workflow (branch `main`), or `gh workflow run release.yml --ref main`.
+     The workflow tags that commit itself and refuses when the tag already exists;
+   - or push the tag: `git tag v<Version> && git push origin v<Version>`. A tag that differs from `<Version>`
+     is refused.
+
+Running it again for an existing release (after a failed step, with the tag pushed) replaces the attached files.

@@ -3,6 +3,7 @@
 **A local Windows time tracker that bills parallel threads of work.**
 
 [![CI](https://github.com/nieprzecietny/work-trace/actions/workflows/ci.yml/badge.svg)](https://github.com/nieprzecietny/work-trace/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nieprzecietny/work-trace)](https://github.com/nieprzecietny/work-trace/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa.svg)](https://github.com/sponsors/nieprzecietny)
 
