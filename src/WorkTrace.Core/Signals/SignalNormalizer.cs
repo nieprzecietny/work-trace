@@ -249,11 +249,20 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
             return null;
         }
 
+        // A folder from the collector is the local shell's own directory, read from the process: exact.
+        if (attrs.TryGetValue(AttrKeys.Path, out var collected))
+        {
+            attrs[AttrKeys.Path] = SignalText.NormalizeFileSystemPath(collected) ?? collected;
+        }
+
         var subject = TitleText.StripConsolePrefix(title);
         if (TitleText.FindUserHost(subject) is var (user, host))
         {
             attrs.TryAdd(AttrKeys.User, user);
             attrs.TryAdd(AttrKeys.Host, host);
+
+            // A remote session: the local folder it was started from says nothing about it.
+            attrs.Remove(AttrKeys.Path);
         }
 
         if (!attrs.ContainsKey(AttrKeys.Path) && TitleText.FindWorkingDirectory(subject) is { } cwd)
@@ -262,20 +271,24 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
         }
 
         string key;
+        var display = title;
         if (attrs.TryGetValue(AttrKeys.Host, out var h))
         {
             key = attrs.TryGetValue(AttrKeys.User, out var u) ? $"{u}@{h}" : h;
         }
         else if (attrs.TryGetValue(AttrKeys.Path, out var path))
         {
+            // Keyed on the folder. The title is not kept: it changes with every command the shell runs, and the
+            // command itself is nothing that should be stored.
             key = path;
+            display = path;
         }
         else
         {
             key = title;
         }
 
-        return new Extraction(key, title, attrs);
+        return new Extraction(key, display, attrs);
     }
 
     private static Extraction? Rdp(RawSignal raw, string process)

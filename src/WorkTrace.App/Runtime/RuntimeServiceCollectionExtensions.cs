@@ -27,6 +27,7 @@ public static class RuntimeServiceCollectionExtensions
         services.AddWorkTraceJobs(retention: true);
         services.AddSingleton(sp => new RuntimeInfo(paths.Directory, isDemo: false, sp.GetService<CaptureEngine>()));
         services.AddSingleton<IAutostart, RegistryAutostart>();
+        services.AddSingleton<IConsoleTitleSetup, RegistryConsoleTitleSetup>();
         return services;
     }
 

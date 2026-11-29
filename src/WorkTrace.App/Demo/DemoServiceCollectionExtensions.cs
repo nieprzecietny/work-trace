@@ -110,6 +110,7 @@ public static class DemoServiceCollectionExtensions
         services.AddWorkTraceJobs(retention: false);
         services.AddSingleton(new RuntimeInfo(environment.Paths.Directory, isDemo: true));
         services.AddSingleton<IAutostart, NoOpAutostart>();
+        services.AddSingleton<IConsoleTitleSetup, NoOpConsoleTitleSetup>();
         return services;
     }
 }

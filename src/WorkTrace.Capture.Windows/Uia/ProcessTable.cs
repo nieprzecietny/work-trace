@@ -25,6 +25,10 @@ internal sealed class ProcessTable
 
     public string NameOf(int processId) => _entries.TryGetValue(processId, out var entry) ? entry.Name : "";
 
+    /// <summary>Direct children of a process.</summary>
+    public IEnumerable<ProcessEntry> ChildrenOf(int processId) =>
+        _entries.Values.Where(entry => entry.ParentProcessId == processId && entry.ProcessId != processId);
+
     public bool AnyNamed(string name) => _entries.Values.Any(entry => entry.Name.Equals(name, StringComparison.Ordinal));
 
     public static unsafe ProcessTable Capture()

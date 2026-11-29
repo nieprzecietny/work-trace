@@ -1,6 +1,7 @@
 @page "/ustawienia"
 @inject ISettingsStore SettingsStore
 @inject IAutostart Autostart
+@inject IConsoleTitleSetup ConsoleTitle
 @inject IAppControl Control
 @inject AppMode Mode
 @inject WorkTrace.App.Hosting.DashboardEndpoint Endpoint
@@ -114,6 +115,31 @@ else if (_saved)
     </div>
 }
 
+<section class="card consoles">
+    <h2>Konsole: katalog roboczy</h2>
+    <p class="muted small">
+        Karta konsoli jest rozpoznawana po katalogu, w którym pracuje, dzięki czemu regułę tematu można oprzeć na ścieżce.
+        Dla pojedynczego okna <code>cmd</code> katalog jest odczytywany automatycznie. Przy kilku kartach w Windows Terminal
+        nie da się ustalić, która powłoka należy do której karty, więc katalog musi być widoczny w tytule karty.
+        Historia poleceń nie jest czytana.
+    </p>
+    <label class="check">
+        <input type="checkbox" checked="@_consoleTitle" @onchange="ToggleConsoleTitle" />
+        Pokazuj katalog w tytule konsoli <code>cmd</code> (zmienna użytkownika <code>PROMPT</code>)
+        @if (Mode.IsDemo) { <span class="muted small note">(tryb demo: nic nie jest zmieniane)</span> }
+    </label>
+    <p class="muted small">Dotyczy konsol otwartych po zmianie. Własny prompt zostaje zachowany, a wyłączenie przywraca poprzedni stan.</p>
+    @if (_consoleMessage is not null)
+    {
+        <div class="alert @(_consoleError ? "alert-error" : "alert-ok")">@_consoleMessage</div>
+    }
+    <p class="small">
+        PowerShell nie zmienia katalogu procesu przy <code>cd</code>, dlatego wymaga wpisu we własnym profilu
+        (<code>notepad $PROFILE</code>):
+    </p>
+    <pre class="snippet">function prompt { $Host.UI.RawUI.WindowTitle = "$($PWD.Path)&gt;"; "PS $($PWD.Path)&gt; " }</pre>
+</section>
+
 <section class="card diagnostics">
     <h2>Diagnostyka</h2>
     @if (Runtime.IsElevated)
@@ -163,8 +189,43 @@ else if (_saved)
     private SettingsForm? _form;
     private IReadOnlyList<string> _errors = [];
     private bool _saved;
+    private bool _consoleTitle;
+    private string? _consoleMessage;
+    private bool _consoleError;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        try
+        {
+            _consoleTitle = ConsoleTitle.IsEnabled;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            _consoleTitle = false;
+        }
+
+        return LoadAsync();
+    }
+
+    /// <summary>Applies at once: it changes the user's environment, not a stored setting.</summary>
+    private void ToggleConsoleTitle(ChangeEventArgs e)
+    {
+        var enabled = e.Value is true;
+        try
+        {
+            ConsoleTitle.SetEnabled(enabled);
+            _consoleTitle = ConsoleTitle.IsEnabled;
+            _consoleError = false;
+            _consoleMessage = enabled
+                ? "Włączono. Nowo otwarte konsole cmd pokażą katalog w tytule."
+                : "Wyłączono. Nowo otwarte konsole cmd wrócą do poprzedniego tytułu.";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            _consoleError = true;
+            _consoleMessage = "Nie udało się zmienić zmiennej PROMPT.";
+        }
+    }
 
     private async Task LoadAsync()
     {

@@ -12,6 +12,13 @@ namespace WorkTrace.Capture.Windows.Terminal;
 /// classic console window. Windows Terminal tabs are read through UI Automation on a dedicated worker, cached per
 /// window and refreshed every run for the foreground window and at most every 30 s otherwise.
 /// </summary>
+/// <remarks>
+/// A <c>cmd</c> console also reports the folder it works in (<see cref="AttrKeys.Path"/>), read from the shell
+/// process, so tabs that all show "cmd.exe" can be told apart. This is done only where the shell behind the title
+/// is certain: a classic console window, or a Windows Terminal process with one window, one tab and one session.
+/// With several tabs the terminal does not say which shell belongs to which tab; there the folder has to come
+/// from the tab title (a prompt that writes it there).
+/// </remarks>
 internal sealed class TerminalCollector : ICollector, IDisposable
 {
     internal const string WindowsTerminalClass = "CASCADIA_HOSTING_WINDOW_CLASS";
@@ -86,7 +93,9 @@ internal sealed class TerminalCollector : ICollector, IDisposable
         {
             if (window.ClassName == ConsoleClass)
             {
-                signals.Add(Signal(window, ConsoleProcessName(window, processes), window.Title, isActive: true));
+                var shell = ConsoleShell(window, processes);
+                signals.Add(Signal(window, shell.Name, window.Title, isActive: true,
+                    WorkingDirectoryOf(shell, ProcessWorkingDirectory.TryRead)));
                 continue;
             }
 
@@ -108,9 +117,13 @@ internal sealed class TerminalCollector : ICollector, IDisposable
 
             var tabs = cached ? entry.Tabs : [];
             var process = window.ProcessName.Length > 0 ? window.ProcessName : "windowsterminal";
+            var onlyWindowOfItsProcess = windows.Count(other => other.ProcessId == window.ProcessId) == 1;
+            var directory = onlyWindowOfItsProcess && tabs.Count <= 1 && SingleSession(window.ProcessId, processes) is { } session
+                ? WorkingDirectoryOf(session, ProcessWorkingDirectory.TryRead)
+                : null;
             if (tabs.Count == 0)
             {
-                signals.Add(Signal(window, process, window.Title, isActive: true));
+                signals.Add(Signal(window, process, window.Title, isActive: true, directory));
                 continue;
             }
 
@@ -124,7 +137,7 @@ internal sealed class TerminalCollector : ICollector, IDisposable
 
             for (var i = 0; i < tabs.Count; i++)
             {
-                signals.Add(Signal(window, process, names[i], isActive: i == active));
+                signals.Add(Signal(window, process, names[i], isActive: i == active, directory));
             }
         }
 
@@ -134,7 +147,10 @@ internal sealed class TerminalCollector : ICollector, IDisposable
     /// <summary>
     /// A console window belongs to conhost; report the shell that owns the console (conhost's parent) instead.
     /// </summary>
-    internal static string ConsoleProcessName(TopLevelWindow window, ProcessTable processes)
+    internal static string ConsoleProcessName(TopLevelWindow window, ProcessTable processes) => ConsoleShell(window, processes).Name;
+
+    /// <summary>The shell behind a classic console window: the parent of conhost, else the window's own process.</summary>
+    internal static ProcessEntry ConsoleShell(TopLevelWindow window, ProcessTable processes)
     {
         var name = window.ProcessName;
         if (name is "conhost" or "openconsole"
@@ -142,23 +158,72 @@ internal sealed class TerminalCollector : ICollector, IDisposable
             && processes.TryGet(host.ParentProcessId, out var parent)
             && parent.Name.Length > 0)
         {
-            return parent.Name;
+            return parent;
         }
 
-        return name.Length > 0 ? name : "conhost";
+        return new ProcessEntry(window.ProcessId, 0, name.Length > 0 ? name : "conhost");
     }
 
-    private static RawSignal Signal(TopLevelWindow window, string process, string title, bool isActive) => new()
+    /// <summary>
+    /// The one session of a terminal process: its only child that is not a console host. Null when there are none
+    /// or several, because then nothing says which session a tab shows.
+    /// </summary>
+    internal static ProcessEntry? SingleSession(int terminalProcessId, ProcessTable processes)
     {
-        Source = SignalSource.TerminalTab,
-        Process = process,
-        Title = title,
-        WindowHandle = window.Handle,
-        IsActiveInWindow = isActive,
-        Attributes = new Dictionary<string, string>(StringComparer.Ordinal)
+        ProcessEntry? found = null;
+        foreach (var child in processes.ChildrenOf(terminalProcessId))
+        {
+            if (child.Name is "openconsole" or "conhost")
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                return null;
+            }
+
+            found = child;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The folder a shell works in, when that is reliable and says something about the work. Only <c>cmd</c>
+    /// keeps its process directory in step with "cd"; PowerShell keeps its own location, so its process directory
+    /// is where it was started and would mislead.
+    /// </summary>
+    internal static string? WorkingDirectoryOf(ProcessEntry shell, Func<int, string?> read)
+    {
+        if (shell.Name != "cmd" || shell.ProcessId <= 0)
+        {
+            return null;
+        }
+
+        return read(shell.ProcessId) is { } directory && ProcessWorkingDirectory.IsInformative(directory) ? directory : null;
+    }
+
+    private static RawSignal Signal(TopLevelWindow window, string process, string title, bool isActive, string? directory = null)
+    {
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [AttrKeys.App] = window.ClassName == ConsoleClass ? "console" : "windowsterminal",
             [AttrKeys.WindowClass] = window.ClassName,
-        }.ToFrozenDictionary(StringComparer.Ordinal),
-    };
+        };
+        if (directory is not null)
+        {
+            attributes[AttrKeys.Path] = directory;
+        }
+
+        return new RawSignal
+        {
+            Source = SignalSource.TerminalTab,
+            Process = process,
+            Title = title,
+            WindowHandle = window.Handle,
+            IsActiveInWindow = isActive,
+            Attributes = attributes.ToFrozenDictionary(StringComparer.Ordinal),
+        };
+    }
 }

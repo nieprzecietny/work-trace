@@ -112,3 +112,6 @@ label.check { display: inline-flex; gap: .35rem; align-items: center; }
 .diagnostics-list > div { margin: .35rem 0; }
 .diagnostics-list code.path { word-break: break-all; }
 .diagnostics-list .note { margin-left: .4rem; }
+
+/* Settings: consoles */
+.consoles pre.snippet { background: #f1f3f5; border: 1px solid #dde1e6; border-radius: 4px; padding: .5rem .7rem; overflow-x: auto; font-size: .85rem; }

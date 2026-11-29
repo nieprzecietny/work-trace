@@ -23,7 +23,7 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 |---|---|---|
 | Window | process, title | least specific; a browser's Window signal never carries the page title |
 | BrowserTab | tab title, domain | Unknown until the domain is allow-listed or the user triages it. The address is readable only for the active tab of the foreground window; the collector remembers it per tab, and a tab whose address was never seen is not recorded |
-| TerminalTab | tab title | Windows Terminal tabs, console windows |
+| TerminalTab | tab title, working folder | Windows Terminal tabs, console windows. Keyed by `user@host` for a remote shell, else by the folder, else by the title. The folder comes from the `cmd` process where the shell behind the title is certain (a classic console window, or a terminal with one tab), otherwise from a title written by the prompt (`D:\work\acme>`; opt-in for `cmd` in the settings, a profile line for PowerShell). A folder-keyed tab stores the folder, not the title, so the running command is never kept. Command history is not read |
 | Rdp | target host | from the mstsc title, command line, .rdp file, TCP endpoint |
 | Ssh | user@host, saved session | PuTTY windows, ssh.exe processes |
 | OfficeDoc | full document path | Excel, Word, PowerPoint |

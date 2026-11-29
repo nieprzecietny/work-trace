@@ -91,6 +91,28 @@ public class ConfigurationTests(DemoApp app)
         await DemoApp.AssertNoErrorUiAsync(page);
     }
 
+    [Fact]
+    public async Task The_console_folder_switch_applies_at_once_and_shows_the_powershell_snippet()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/ustawienia");
+        var card = page.Locator("section.consoles");
+        var toggle = card.Locator("input[type=checkbox]");
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        await Assertions.Expect(card.Locator("pre.snippet")).ToContainTextAsync("WindowTitle");
+
+        // Demo mode only remembers the switch; the user's environment is not touched.
+        await toggle.ClickAsync();
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await Assertions.Expect(card.Locator(".alert-ok")).ToContainTextAsync("Włączono");
+        await DemoApp.ScreenshotAsync(page, "ustawienia-konsole");
+
+        await toggle.ClickAsync();
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        await Assertions.Expect(card.Locator(".alert-ok")).ToContainTextAsync("Wyłączono");
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
     private static async Task SetAsync(ILocator input, string value)
     {
         await input.FillAsync(value);
