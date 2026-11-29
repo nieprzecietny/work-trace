@@ -50,17 +50,23 @@ public interface IConsoleTitleSetup
 
 /// <summary>
 /// The user environment variable PROMPT (HKCU\Environment). Applies to consoles opened afterwards. Registered in
-/// real mode only.
+/// real mode only. Inside an MSIX package the write would be virtualized and never reach cmd, so it does nothing
+/// there; the settings page shows the <c>setx</c> command instead.
 /// </summary>
-public sealed class RegistryConsoleTitleSetup : IConsoleTitleSetup
+public sealed class RegistryConsoleTitleSetup(IPackageInfo package) : IConsoleTitleSetup
 {
     private const string EnvironmentKey = "Environment";
     private const string ValueName = "PROMPT";
 
-    public bool IsEnabled => CmdPrompt.IsEnabled(Read());
+    public bool IsEnabled => !package.IsPackaged && CmdPrompt.IsEnabled(Read());
 
     public void SetEnabled(bool enabled)
     {
+        if (package.IsPackaged)
+        {
+            return;
+        }
+
         using var key = Registry.CurrentUser.CreateSubKey(EnvironmentKey, writable: true);
         var current = key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
         var next = enabled ? CmdPrompt.Enable(current) : CmdPrompt.Disable(current);

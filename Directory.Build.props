@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <!-- Product version; packaging/build-msix.ps1 and build-installer.ps1 derive the package versions from it. -->
+    <Version>0.1.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
