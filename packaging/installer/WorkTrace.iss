@@ -45,6 +45,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 MinVersion=10.0.19041
+; Every run writes "Setup Log <date> #<n>.txt" into %TEMP%, so an installation that went wrong can be diagnosed
+; afterwards. The log holds file names of the program only.
+SetupLogging=yes
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
