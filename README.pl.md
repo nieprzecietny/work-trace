@@ -154,9 +154,12 @@ WorkTrace jest wolnym oprogramowaniem na licencji
 
 W skrócie: każdy, także firma, może go używać, czytać, zmieniać i przekazywać dalej za darmo. Jeśli
 przekazujesz zmienioną wersję innym albo udostępniasz ją innym przez sieć, musisz dać im jej kod źródłowy na
-tej samej licencji. Organizacja, która chce rozpowszechniać swoje zmiany bez kodu źródłowego albo wbudować
-WorkTrace w zamknięty produkt, może zamiast tego uzyskać licencję komercyjną: zobacz
-[COMMERCIAL.md](COMMERCIAL.md).
+tej samej licencji.
+
+Jeśli używasz WorkTrace do rozliczania pracy zarobkowej, jest licencja komercyjna za 10 USD za stanowisko
+rocznie, darmowa, gdy rozliczana praca to open source. Jest wymagana przy rozpowszechnianiu zmian bez kodu
+źródłowego albo wbudowaniu WorkTrace w zamknięty produkt, a w pozostałych przypadkach to uczciwy sposób zapłaty
+za narzędzie: zobacz [COMMERCIAL.md](COMMERCIAL.md).
 
 To streszczenie nie jest poradą prawną; wiążący jest tekst licencji. Komponenty innych autorów i ich licencje
 są wymienione w pliku [NOTICE](NOTICE).

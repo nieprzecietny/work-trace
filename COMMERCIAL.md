@@ -1,28 +1,43 @@
 # Commercial license
 
-WorkTrace is dual-licensed.
+WorkTrace is dual-licensed: open source for everyone, and a low-priced commercial license for people who earn
+money with it.
 
-1. **Open source: the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0).** Anyone, companies
-   included, may use, study, change and share WorkTrace free of charge. The condition is that it stays open:
-   if you pass a changed version on to others, or let others use it over a network, you make its source code
-   available to them under the same license. Using it as it is, or with changes that never leave your own
-   organisation, costs nothing and obliges you to nothing more.
+## Open source: AGPL-3.0
 
-2. **Commercial license.** For organisations that cannot or do not want to work under those conditions, for
-   example because they want to:
+The [GNU Affero General Public License, version 3](LICENSE) lets anyone, companies included, use, study, change
+and share WorkTrace free of charge. The condition is that it stays open: if you pass a changed version on to
+others, or let others use it over a network, you make its source code available to them under the same
+license.
 
-   - distribute a modified WorkTrace, or a product that contains it, without publishing the source code,
-   - build WorkTrace, or parts of it, into a closed product or service,
-   - avoid AGPL-licensed software altogether because of company policy,
-   - have a signed agreement with warranty, support or other terms that the open-source license does not give.
+## Commercial license: USD 10 per seat per year
 
-   A commercial license replaces the AGPL for the licensee. Its scope and price are agreed individually.
+For people and companies who use WorkTrace in commercial work, that is, to track and bill time they are paid
+for.
 
-## How to ask
+- **Price:** USD 10 per seat per year. A seat is one person who uses WorkTrace, on any number of their own
+  computers. A team of ten pays USD 100 a year.
+- **Free for open-source work:** if the time you track and bill is work on open-source software, you pay
+  nothing, however many seats you have.
+- **What you get:** the right to use and change WorkTrace under commercial terms instead of the AGPL, so your
+  changes can stay yours, and the knowledge that you pay for the work that keeps it maintained.
+
+### Do I need it?
+
+The AGPL already allows you to run WorkTrace at work without paying, as long as you keep to its terms. The
+commercial license is
+
+- **required** when you want to do what the AGPL does not allow: distribute a changed WorkTrace or a product
+  that contains it without publishing the source code, build it into a closed product or service, or use it in
+  an organisation whose policy rules out AGPL software;
+- **the fair way to pay** in every other case where WorkTrace helps you bill commercial work. This is how the
+  project is funded.
+
+## How to get it
 
 Open an issue titled "Commercial license" at <https://github.com/nieprzecietny/work-trace/issues>, saying only
-that you would like to talk; do not put confidential details into a public issue. You will get a private
-contact in reply.
+how many seats you need; do not put confidential details into a public issue. You will get a private contact
+and the license terms in reply.
 
 ## Contributions
 
@@ -33,26 +48,41 @@ To keep both licenses possible, contributions are accepted under the terms descr
 
 # Licencja komercyjna
 
-WorkTrace jest udostępniany na dwóch licencjach.
+WorkTrace jest udostępniany na dwóch licencjach: otwartej dla wszystkich i niedrogiej komercyjnej dla tych,
+którzy na nim zarabiają.
 
-1. **Open source: [GNU Affero General Public License w wersji 3](LICENSE) (AGPL-3.0).** Każdy, także firma,
-   może używać WorkTrace, czytać go, zmieniać i przekazywać dalej za darmo. Warunek jest jeden: program
-   pozostaje otwarty. Jeśli przekazujesz zmienioną wersję innym albo udostępniasz ją innym przez sieć,
-   udostępniasz im też jej kod źródłowy na tej samej licencji. Używanie programu bez zmian albo ze zmianami,
-   które nie wychodzą poza Twoją organizację, nic nie kosztuje i do niczego więcej nie zobowiązuje.
+## Open source: AGPL-3.0
 
-2. **Licencja komercyjna.** Dla organizacji, które nie mogą albo nie chcą działać na tych warunkach, na
-   przykład dlatego, że chcą:
+[GNU Affero General Public License w wersji 3](LICENSE) pozwala każdemu, także firmie, używać WorkTrace, czytać
+go, zmieniać i przekazywać dalej za darmo. Warunek jest jeden: program pozostaje otwarty. Jeśli przekazujesz
+zmienioną wersję innym albo udostępniasz ją innym przez sieć, udostępniasz im też jej kod źródłowy na tej samej
+licencji.
 
-   - rozpowszechniać zmieniony WorkTrace albo produkt, który go zawiera, bez publikowania kodu źródłowego,
-   - wbudować WorkTrace albo jego części w zamknięty produkt lub usługę,
-   - w ogóle unikać oprogramowania na AGPL ze względu na politykę firmy,
-   - mieć podpisaną umowę z gwarancją, wsparciem lub innymi warunkami, których licencja open source nie daje.
+## Licencja komercyjna: 10 USD za stanowisko rocznie
 
-   Licencja komercyjna zastępuje AGPL dla licencjobiorcy. Jej zakres i cena są ustalane indywidualnie.
+Dla osób i firm, które używają WorkTrace w pracy zarobkowej, czyli do rejestrowania i rozliczania czasu, za
+który dostają pieniądze.
 
-## Jak zapytać
+- **Cena:** 10 USD za stanowisko rocznie. Stanowisko to jedna osoba używająca WorkTrace, na dowolnej liczbie
+  własnych komputerów. Zespół dziesięciu osób płaci 100 USD rocznie.
+- **Za darmo przy pracy nad open source:** jeśli czas, który rejestrujesz i rozliczasz, to praca nad
+  oprogramowaniem open source, nie płacisz nic, niezależnie od liczby stanowisk.
+- **Co dostajesz:** prawo do używania i zmieniania WorkTrace na warunkach komercyjnych zamiast AGPL, czyli
+  Twoje zmiany mogą zostać u Ciebie, oraz pewność, że płacisz za pracę, dzięki której program jest rozwijany.
+
+### Czy jej potrzebuję?
+
+AGPL już teraz pozwala używać WorkTrace w pracy bez opłat, o ile trzymasz się jej warunków. Licencja
+komercyjna jest
+
+- **wymagana**, gdy chcesz zrobić to, na co AGPL nie pozwala: rozpowszechniać zmieniony WorkTrace albo produkt,
+  który go zawiera, bez publikowania kodu źródłowego, wbudować go w zamknięty produkt lub usługę, albo używać
+  go w organizacji, której polityka wyklucza oprogramowanie na AGPL;
+- **uczciwym sposobem zapłaty** w każdym innym przypadku, gdy WorkTrace pomaga Ci rozliczać pracę zarobkową.
+  Z tego finansowany jest projekt.
+
+## Jak ją uzyskać
 
 Załóż zgłoszenie o tytule „Commercial license” na <https://github.com/nieprzecietny/work-trace/issues>
-i napisz tylko, że chcesz porozmawiać; nie podawaj poufnych szczegółów w publicznym zgłoszeniu. W odpowiedzi
-dostaniesz prywatny kontakt.
+i napisz tylko, ilu stanowisk potrzebujesz; nie podawaj poufnych szczegółów w publicznym zgłoszeniu.
+W odpowiedzi dostaniesz prywatny kontakt i warunki licencji.

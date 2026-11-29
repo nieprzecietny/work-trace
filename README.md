@@ -162,8 +162,12 @@ WorkTrace is free software under the [GNU Affero General Public License, version
 
 In short: anyone, companies included, may use, study, change and share it free of charge. If you pass a
 changed version on to others, or let others use it over a network, you have to give them its source code under
-the same license. An organisation that wants to distribute its changes without the source, or to build
-WorkTrace into a closed product, can get a commercial license instead: see [COMMERCIAL.md](COMMERCIAL.md).
+the same license.
+
+If you use WorkTrace to bill commercial work, there is a commercial license for USD 10 per seat per year, free
+when the work you bill is open source. It is required for distributing changes without the source or building
+WorkTrace into a closed product, and otherwise it is the fair way to pay for the tool: see
+[COMMERCIAL.md](COMMERCIAL.md).
 
 This summary is not legal advice; the license text is what counts. Third-party components and their licenses
 are listed in [NOTICE](NOTICE).
