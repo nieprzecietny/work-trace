@@ -118,4 +118,9 @@ label.check { display: inline-flex; gap: .35rem; align-items: center; }
 .diagnostics-list .note { margin-left: .4rem; }
 
 /* Settings: consoles */
-.consoles pre.snippet { background: #f1f3f5; border: 1px solid #dde1e6; border-radius: 4px; padding: .5rem .7rem; overflow-x: auto; font-size: .85rem; }
+.mcp label.check { display: block; margin: .3rem 0; }
+.mcp h3 { font-size: .95rem; margin: 1rem 0 .4rem; }
+.mcp-calls th, .mcp-calls td { text-align: left; padding: .12rem 1rem .12rem 0; }
+.mcp-calls tr.refused td { color: var(--danger); }
+.mcp pre.snippet { white-space: pre-wrap; word-break: break-all; }
+.consoles pre.snippet, .mcp pre.snippet { background: #f1f3f5; border: 1px solid #dde1e6; border-radius: 4px; padding: .5rem .7rem; overflow-x: auto; font-size: .85rem; }

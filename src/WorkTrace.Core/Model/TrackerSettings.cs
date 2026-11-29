@@ -87,4 +87,21 @@ public sealed record TrackerSettings
 
     /// <summary>Loopback port of the dashboard; 0 picks a free port at first start.</summary>
     public int DashboardPort { get; init; }
+
+    // ---- Assistant access (MCP) ----
+
+    /// <summary>
+    /// Serves the MCP endpoint on the dashboard's loopback port, so an AI assistant can read topics and hours.
+    /// Off by default: whatever a tool returns leaves the machine with the assistant's conversation.
+    /// </summary>
+    public bool McpEnabled { get; init; }
+
+    /// <summary>
+    /// Also lets MCP tools return the names of business signals assigned to topics and the notes of manual
+    /// entries. Private, ignored and untriaged signals are never returned, whatever this says.
+    /// </summary>
+    public bool McpDetails { get; init; }
+
+    /// <summary>Also lets MCP tools change data: manual timer, manual entries, gaps, pins.</summary>
+    public bool McpActions { get; init; }
 }

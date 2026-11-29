@@ -140,6 +140,8 @@ else if (_saved)
     <pre class="snippet">function prompt { $Host.UI.RawUI.WindowTitle = "$($PWD.Path)&gt;"; "PS $($PWD.Path)&gt; " }</pre>
 </section>
 
+<McpSettings />
+
 <section class="card diagnostics">
     <h2>Diagnostyka</h2>
     @if (Runtime.IsElevated)
@@ -258,7 +260,10 @@ else if (_saved)
             return;
         }
 
-        var settings = _form.ToSettings();
+        // The assistant-access switches are saved by their own card at once; this form must not put back the
+        // values it was loaded with.
+        var stored = await SettingsStore.GetAsync();
+        var settings = _form.ToSettings() with { McpEnabled = stored.McpEnabled, McpDetails = stored.McpDetails, McpActions = stored.McpActions };
         try
         {
             if (Autostart.IsEnabled != settings.Autostart)

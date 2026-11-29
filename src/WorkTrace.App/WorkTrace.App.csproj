@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
   </ItemGroup>
 
   <Target Name="VerifyBlazorScriptIsShipped" AfterTargets="Build">

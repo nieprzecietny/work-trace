@@ -1,0 +1,130 @@
+@using WorkTrace.App.Mcp
+@implements IDisposable
+@inject ISettingsStore SettingsStore
+@inject IAppControl Control
+@inject McpAccess Access
+@inject McpAuditLog Audit
+
+<section class="card mcp">
+    <h2>Asystent AI (MCP)</h2>
+    <p class="muted small">
+        Lokalny serwer MCP pozwala asystentowi AI (na przykład Claude Code) pytać o Twoje rozliczenia. Wszystko, co asystent
+        odczyta, trafia do dostawcy modelu jako część rozmowy, dlatego dostęp jest domyślnie wyłączony, a każdy poziom ma osobny
+        przełącznik. Czas prywatny i ignorowany, rzeczy czekające na oznaczenie oraz reguły nie są udostępniane nigdy.
+    </p>
+
+    <label class="check">
+        <input type="checkbox" checked="@_settings.McpEnabled" @onchange="e => SaveAsync(_settings with { McpEnabled = e.Value is true })" />
+        Włącz serwer MCP: tematy, godziny, oś czasu dnia, luki, wpisy ręczne bez opisów
+    </label>
+    <label class="check">
+        <input type="checkbox" checked="@_settings.McpDetails" disabled="@(!_settings.McpEnabled)"
+               @onchange="e => SaveAsync(_settings with { McpDetails = e.Value is true })" />
+        Szczegóły: nazwy służbowych okien, hostów, dokumentów i folderów przypisanych do tematów oraz czynności i notatki wpisów ręcznych
+    </label>
+    <label class="check">
+        <input type="checkbox" checked="@_settings.McpActions" disabled="@(!_settings.McpEnabled)"
+               @onchange="e => SaveAsync(_settings with { McpActions = e.Value is true })" />
+        Akcje: stoper ręczny, dodawanie wpisów, przypisywanie luk, przypięcia (nic nie jest usuwane ani zmieniane)
+    </label>
+
+    @if (_settings.McpEnabled)
+    {
+        <p class="small">Adres: <code>@Access.Url</code>. Podłączenie w Claude Code (jedno polecenie w terminalu):</p>
+        <pre class="snippet">@Command(_showKey ? Access.Token : Hidden)</pre>
+        <div class="toolbar">
+            <button class="btn btn-small" @onclick="() => _showKey = !_showKey">@(_showKey ? "Ukryj klucz" : "Pokaż klucz")</button>
+            @if (_confirmNewKey)
+            {
+                <button class="btn btn-small btn-danger" @onclick="NewKey">Potwierdź nowy klucz</button>
+            }
+            else
+            {
+                <button class="btn btn-small" @onclick="() => _confirmNewKey = true">Wygeneruj nowy klucz</button>
+            }
+            <span class="muted small">Nowy klucz odcina dotychczas podłączonego asystenta. Serwer działa tylko wtedy, gdy działa WorkTrace.</span>
+        </div>
+    }
+
+    <h3>Ostatnie zapytania asystenta</h3>
+    @if (_calls.Count == 0)
+    {
+        <p class="muted small">Brak zapytań od uruchomienia aplikacji.</p>
+    }
+    else
+    {
+        <table class="table small mcp-calls">
+            <thead>
+                <tr><th>Czas</th><th>Narzędzie</th><th>Poziom</th><th>Co</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var call in _calls)
+                {
+                    <tr class="@(call.Allowed ? "" : "refused")">
+                        <td>@Fmt.Time(call.AtUtc)</td>
+                        <td><code>@call.Tool</code></td>
+                        <td>@Kind(call.Kind)</td>
+                        <td>@call.Summary</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="muted small">Pokazano @_calls.Count z @Audit.Total zapytań od uruchomienia. Lista jest tylko w pamięci aplikacji.</p>
+    }
+</section>
+
+@code {
+    private const int ShownCalls = 15;
+    private const string Hidden = "••••••••";
+
+    private TrackerSettings _settings = new();
+    private IReadOnlyList<McpCall> _calls = [];
+    private bool _showKey;
+    private bool _confirmNewKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = await SettingsStore.GetAsync();
+        _calls = Audit.Recent(ShownCalls);
+        Audit.Changed += OnCall;
+    }
+
+    public void Dispose() => Audit.Changed -= OnCall;
+
+    private string Command(string key) =>
+        $"claude mcp add --transport http --scope user worktrace {Access.Url} --header \"Authorization: Bearer {key}\"";
+
+    private static string Kind(McpCallKind kind) => kind switch
+    {
+        McpCallKind.Details => "szczegóły",
+        McpCallKind.Action => "akcja",
+        _ => "odczyt",
+    };
+
+    /// <summary>Applies at once, on top of what is stored now, so the form above cannot overwrite it with stale values.</summary>
+    private async Task SaveAsync(TrackerSettings changed)
+    {
+        var stored = await SettingsStore.GetAsync();
+        _settings = stored with { McpEnabled = changed.McpEnabled, McpDetails = changed.McpDetails, McpActions = changed.McpActions };
+        await SettingsStore.SaveAsync(_settings);
+        await Control.NotifyChangedAsync(AppChange.Settings);
+        _confirmNewKey = false;
+        if (!_settings.McpEnabled)
+        {
+            _showKey = false;
+        }
+    }
+
+    private void NewKey()
+    {
+        Access.RegenerateToken();
+        _confirmNewKey = false;
+        _showKey = true;
+    }
+
+    private void OnCall(object? sender, EventArgs e) => _ = InvokeAsync(() =>
+    {
+        _calls = Audit.Recent(ShownCalls);
+        StateHasChanged();
+    });
+}

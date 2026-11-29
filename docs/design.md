@@ -35,7 +35,8 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 1. The application makes no outbound network connection. The dashboard listens on 127.0.0.1 only, requires the
    token handed out by the tray icon, and validates the Host header. The token exchange redirects to the start
    page, or to one of the dashboard's own pages named in the link (a single path segment such as `/luki`); it
-   never redirects anywhere else.
+   never redirects anywhere else. The one way data can leave the machine is the assistant endpoint of section 7,
+   which is off until the user switches it on.
 2. Private browsing windows and anything matching a MarkPrivate rule are never stored: only the per-source
    `(private)` placeholder accrues duration.
 3. Hybrid default when no gate rule matches: Window and BrowserTab signals are `Unknown`; all other sources are
@@ -181,7 +182,40 @@ Suggestion dedup keys: `assign:{signalId}:{topicId}`, `rule:{action}:{source}:{f
 - Forgotten timer: reminder after `ManualTimerReminderMinutes` of continuous computer activity; hard stop after
   `ManualTimerMaxHours`.
 
-## 7. Conventions
+## 7. Assistant access (MCP)
+
+The running application can serve a Model Context Protocol endpoint at `/mcp` on the dashboard's loopback port,
+so that an AI assistant (for example Claude Code) can answer questions about the user's time. The application
+still connects to nothing; the assistant calls in. Whatever a tool returns becomes part of the assistant's
+conversation and is sent to the model provider, so access is the user's explicit choice, in three switches
+(`TrackerSettings.McpEnabled`, `McpDetails`, `McpActions`), all off by default and applied at once:
+
+| Level | Switch | Tools | What they give |
+|---|---|---|---|
+| Reading | MCP on | `get_status`, `list_topics`, `get_time_report`, `get_day_timeline`, `list_gaps`, `list_manual_entries` | topics, hours, periods, gaps; manual entries without activity and note |
+| Details | Details | `get_topic_activity`; activity and note in `list_manual_entries` and `get_status` | names of business signals assigned to a topic, with focused and open minutes |
+| Actions | Actions | `start_timer`, `stop_timer`, `add_manual_entry`, `assign_gap`, `pin_topic`, `unpin_topic` | additive changes through the same services as the dashboard; nothing is edited or deleted |
+
+Rules that hold at every level:
+
+- Private and ignored time is not reported, not even as a duration. Unassigned time is one number.
+- A signal is named only when it is a business signal with its content intact; private, ignored, expired and
+  untriaged signals never are, even when an assignment points at a topic.
+- Rules and the builtin lists are not exposed.
+- A tool whose switch is off stays listed and answers with an error that says where the switch is, so the
+  assistant can tell the user instead of guessing.
+
+Access control: the endpoint is opened by its own key, sent as a bearer token. The key is random, kept in the
+database so the assistant's configuration survives restarts, shown on the settings page (hidden until asked
+for) and replaceable there. The dashboard cookie and token do not open the endpoint and the key does not open
+the dashboard. Host and Origin are checked as for every request, so a page in a browser cannot reach it. A
+caller without the key gets 401 whether or not the endpoint is on; with the key and the endpoint off, 403.
+
+The transport is stateless Streamable HTTP: every request stands alone and the server never calls the client.
+Every tool call, refusals included, is recorded in memory with what was asked (never what was returned) and
+shown on the settings page; it is not written to the log file.
+
+## 8. Conventions
 
 - Target framework net10.0 (net10.0-windows where Windows APIs are needed). Warnings are errors.
 - All stored and exchanged timestamps are UTC; local time only at the UI and in the summarizer.

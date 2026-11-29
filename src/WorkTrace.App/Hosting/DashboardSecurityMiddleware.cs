@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using WorkTrace.App.Mcp;
 
 namespace WorkTrace.App.Hosting;
 
@@ -9,9 +10,11 @@ namespace WorkTrace.App.Hosting;
 /// 2. a present Origin header must be the dashboard's own origin (cross-site WebSocket / POST);
 /// 3. <c>/auth?token=…</c> exchanges the per-process token for an HttpOnly, SameSite=Strict cookie and redirects
 ///    to the start page, or to the dashboard page named by <c>to</c> (<see cref="DashboardEndpoint.IsLocalPage"/>);
-/// 4. every other request, including static files and the Blazor hub, needs that cookie.
+/// 4. the MCP endpoint (<see cref="McpAccess.Path"/>) is for an assistant, not a browser: it needs the MCP key
+///    as a bearer token and the user's switch, and the cookie does not open it;
+/// 5. every other request, including static files and the Blazor hub, needs that cookie.
 /// </summary>
-public sealed class DashboardSecurityMiddleware(RequestDelegate next, DashboardEndpoint endpoint)
+public sealed class DashboardSecurityMiddleware(RequestDelegate next, DashboardEndpoint endpoint, McpAccess? mcp = null)
 {
     public const string AuthPath = "/auth";
 
@@ -43,12 +46,41 @@ public sealed class DashboardSecurityMiddleware(RequestDelegate next, DashboardE
             return;
         }
 
+        if (McpAccess.IsMcpPath(request.Path))
+        {
+            await HandleMcpAsync(context);
+            return;
+        }
+
         if (!HasValidCookie(request))
         {
             await WriteHintAsync(context);
             return;
         }
 
+        await next(context);
+    }
+
+    /// <summary>
+    /// The key first, so that a caller without it learns nothing, not even whether the endpoint is switched on.
+    /// </summary>
+    private async Task HandleMcpAsync(HttpContext context)
+    {
+        if (mcp is null || !mcp.IsValidToken(McpAccess.BearerOf(context.Request)))
+        {
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+            await WritePlainAsync(context, StatusCodes.Status401Unauthorized, "WorkTrace MCP: missing or wrong key.");
+            return;
+        }
+
+        if (!(await mcp.GetPermissionsAsync(context.RequestAborted)).Enabled)
+        {
+            await WritePlainAsync(context, StatusCodes.Status403Forbidden,
+                "WorkTrace MCP is switched off. Switch it on in the WorkTrace dashboard: Ustawienia → Asystent AI (MCP).");
+            return;
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
         await next(context);
     }
 

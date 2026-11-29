@@ -3,6 +3,7 @@ using System.Text.Unicode;
 using WorkTrace.App.Components;
 using WorkTrace.App.Demo;
 using WorkTrace.App.Hosting;
+using WorkTrace.App.Mcp;
 using WorkTrace.App.Reports;
 using WorkTrace.App.Runtime;
 using WorkTrace.App.Services;
@@ -62,6 +63,7 @@ var mode = new AppMode(options.Demo, wired);
 services.AddSingleton(mode);
 services.AddSingleton(endpoint);
 services.AddWorkTraceAppServices();
+services.AddWorkTraceMcp();
 
 // Polish UI: emit letters such as "ś" verbatim instead of as numeric character references.
 services.AddWebEncoders(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
@@ -91,7 +93,8 @@ await app.Services.GetRequiredService<IAppControl>().InitializeAsync();
 instance.ListenForActivation(() => app.Services.GetRequiredService<TrayHost>().OpenDashboard());
 
 // ---------------------------------------------------------------------------------------------------------
-// Pipeline. Security first: Host / Origin checks and the auth cookie guard everything, including the hub.
+// Pipeline. Security first: Host / Origin checks and the auth cookie guard everything, including the hub;
+// the MCP endpoint is guarded by its own key and the user's switch instead of the cookie.
 // ---------------------------------------------------------------------------------------------------------
 app.UseMiddleware<DashboardSecurityMiddleware>();
 app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -100,6 +103,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapReportExports();
+app.MapMcp(McpAccess.Path);
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
