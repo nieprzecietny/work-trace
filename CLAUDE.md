@@ -10,7 +10,12 @@ dotnet build WorkTrace.sln -v q --nologo
 dotnet test WorkTrace.sln --nologo --filter "Category!=Live"
 dotnet run --project src/WorkTrace.Diag -- [--only <collector>] [--fixture <MARKER>]
 dotnet test tests/WorkTrace.E2E.Tests --nologo        # dashboard in headless Edge against --demo; build first
+powershell -ExecutionPolicy Bypass -File packaging/build-installer.ps1   # classic setup into .artifacts/installer
+powershell -ExecutionPolicy Bypass -File packaging/build-msix.ps1        # Store package into .artifacts/msix
 ```
+
+The packaging scripts need only the .NET SDK and NuGet (`docs/packaging.md`). Never install the packages they
+produce on this machine, and never touch certificate stores.
 
 The end-to-end tests start the app with `--demo` and a throwaway Edge profile; screenshots land in
 `.artifacts/e2e/`. They are Category=Live, so the default test run skips them.

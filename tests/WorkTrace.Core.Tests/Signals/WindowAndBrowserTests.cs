@@ -99,8 +99,8 @@ public sealed class WindowTests
         var raw = Raw(
             SignalSource.Window,
             process,
-            $"Wyniki badań pacjenta Kowalski - {browserName}",
-            (AttrKeys.Url, "https://lab.example/results/12345?patient=kowalski"),
+            $"Wyniki badań pacjenta Nowak - {browserName}",
+            (AttrKeys.Url, "https://lab.example/results/12345?patient=nowak"),
             (AttrKeys.Domain, "lab.example"),
             (AttrKeys.Path, @"C:\Users\dev\Downloads"));
 
@@ -111,7 +111,7 @@ public sealed class WindowTests
         var only = Assert.Single(signal.Attributes);
         Assert.Equal(AttrKeys.App, only.Key);
         Assert.Equal(process, only.Value);
-        AssertNoTrace(signal, "Kowalski");
+        AssertNoTrace(signal, "Nowak");
         AssertNoTrace(signal, "lab.example");
         AssertNoTrace(signal, "badań");
     }

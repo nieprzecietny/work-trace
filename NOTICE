@@ -1,0 +1,43 @@
+WorkTrace
+Copyright (C) 2026 nieprzecietny (https://github.com/nieprzecietny)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+License for more details.
+
+You should have received a copy of the GNU Affero General Public License along with this program, in the
+LICENSE file. If not, see <https://www.gnu.org/licenses/>.
+
+This notice applies to every file in this repository unless the file says otherwise. A commercial license is
+available from the copyright holder as an alternative; see COMMERCIAL.md.
+
+
+Third-party components
+----------------------
+
+WorkTrace is built on the components below. Each is used under its own license, which is distributed with the
+component; all of them are compatible with the GNU Affero General Public License version 3.
+
+Shipped with the application:
+
+  .NET runtime, ASP.NET Core, Windows Forms           MIT          Microsoft / .NET Foundation
+  Microsoft.Data.Sqlite                               MIT          Microsoft
+  SQLitePCLRaw                                        Apache-2.0   Eric Sink and contributors
+  SQLite                                              public domain
+  Dapper                                              Apache-2.0   Marc Gravell and contributors
+  Microsoft.ML (ML.NET)                               MIT          Microsoft
+  FlaUI                                               MIT          FlaUI contributors
+  ClosedXML                                           MIT          ClosedXML contributors
+  ModelContextProtocol (MCP C# SDK)                   Apache-2.0   Model Context Protocol contributors
+  Microsoft.Extensions.* libraries                    MIT          Microsoft
+
+Used only to build, test or package (not part of the program):
+
+  xunit                                               Apache-2.0
+  Microsoft.Playwright                                MIT
+  coverlet                                            MIT
+  Microsoft.Windows.SDK.BuildTools                    Microsoft Software License Terms
+  Inno Setup                                          Inno Setup License

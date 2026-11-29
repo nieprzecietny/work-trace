@@ -25,7 +25,7 @@ public sealed class GapPromptLiveTests
     [
         new() { Id = 1, Name = "acme", Color = "#d9480f" },
         new() { Id = 2, ParentId = 1, Name = "Modernizacja sieci" },
-        new() { Id = 3, ParentId = 2, Name = "Konfiguracja VPN (WTFIXTURE)" },
+        new() { Id = 3, ParentId = 2, Name = "Konfiguracja VPN" },
         new() { Id = 4, Name = "globex", Color = "#2f9e44" },
         new() { Id = 5, ParentId = 4, Name = "Sterownik pompy – płytka rev. C", Color = "#7048e8" },
         new() { Id = 6, Name = "Administracja" },
