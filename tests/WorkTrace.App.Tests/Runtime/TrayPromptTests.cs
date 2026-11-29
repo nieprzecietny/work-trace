@@ -35,6 +35,17 @@ public sealed class TrayPromptTests
     }
 
     [Fact]
+    public void A_night_away_is_not_prompted()
+    {
+        var ticks = new Ticks(new PromptPlanner());
+        ticks.Run(SessionState.Active, TimeSpan.FromMinutes(1));
+        ticks.Jump(PromptPlanner.MaxPromptedAway + TimeSpan.FromMinutes(30));
+        ticks.Run(SessionState.Active, TimeSpan.FromSeconds(10));
+
+        Assert.DoesNotContain(ticks.Decisions, decision => decision.Gap is not null);
+    }
+
+    [Fact]
     public void Gap_is_offered_on_return_after_a_long_enough_absence()
     {
         var ticks = new Ticks(new PromptPlanner());

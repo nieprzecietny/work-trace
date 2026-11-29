@@ -31,6 +31,12 @@ public sealed record PromptDecision(ManualEntry? RemindTimer, GapCandidate? Gap)
 /// </summary>
 public sealed class PromptPlanner
 {
+    /// <summary>
+    /// Longer away periods (a night) are not prompted: the question would come every morning. They still appear on
+    /// the gaps page.
+    /// </summary>
+    public static readonly TimeSpan MaxPromptedAway = TimeSpan.FromHours(8);
+
     private readonly Lock _sync = new();
     private DateTimeOffset? _activeSince;
     private DateTimeOffset? _awaySince;
@@ -65,7 +71,8 @@ public sealed class PromptPlanner
                     break;
                 case SessionState.Active:
                     if (_awaySince is { } since && !status.IsPaused
-                        && at - since >= TimeSpan.FromMinutes(Math.Max(1, settings.MinGapMinutes)))
+                        && at - since >= TimeSpan.FromMinutes(Math.Max(1, settings.MinGapMinutes))
+                        && at - since <= MaxPromptedAway)
                     {
                         gap = new GapCandidate(since, at);
                     }

@@ -181,6 +181,8 @@ public sealed class CaptureEngine : IDisposable
 
         _lastForeground = foreground;
 
+        RecordSleep(now);
+
         IReadOnlyList<NormalizedSignal> signals = paused ? [] : Normalize(now);
         var delta = _tracker.Apply(new Snapshot(now, foreground, state, signals));
         _pending.Enqueue(delta);
@@ -196,6 +198,24 @@ public sealed class CaptureEngine : IDisposable
 
         Ticked?.Invoke(this, new CaptureTick(now, state, previous, delta.Discontinuity, settings));
         return delta;
+    }
+
+    /// <summary>
+    /// The process did not tick for longer than the snapshot gap: the machine slept (or hung). That time is recorded
+    /// as <see cref="SessionState.Suspended"/> so it becomes a gap the user can assign, instead of a hole without any
+    /// session state, which reports ignore. Time paused by the user stays a hole.
+    /// </summary>
+    private void RecordSleep(DateTimeOffset now)
+    {
+        if (_lastTickAt is not { } last || now - last <= _trackerGap || _lastState == SessionState.Paused)
+        {
+            return;
+        }
+
+        _pending.Enqueue(_tracker.Stop(last));
+        _pending.Enqueue(new SpanDelta { AtUtc = last, State = SessionState.Suspended });
+        _pending.Enqueue(new SpanDelta { AtUtc = now, State = SessionState.Suspended });
+        _tracker = new SpanTracker(_trackerGap);
     }
 
     private List<NormalizedSignal> Normalize(DateTimeOffset now)

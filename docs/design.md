@@ -40,12 +40,15 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
    `Business`. Unknown signals stay local, wait for triage, are not used for training and are not exported.
    Starter rules (`BuiltinRules`) mark common work processes as Business and common personal domains as Private.
 4. Marking a signal private scrubs it retroactively (durations survive, content does not). Untriaged Unknown
-   signals lose their content after `UnknownRetentionDays`.
+   signals lose their content after `UnknownRetentionDays`. In both cases the content is removed from the database
+   files, not only from the tables: connections run with `secure_delete` and the WAL is truncated after the purge.
 5. Command lines are never stored. Collectors pass every command line through `SecretRedactor.RedactCommandLine`
    first; the normalizer keeps only parsed host / user / session and drops the rest. Window and terminal titles
    pass through the same redactor, because a console title is often the running command line.
 6. Only attribute keys in `AttrKeys.Persistable` are persisted.
-7. No code logs titles, URLs, paths, hosts or command lines, at any log level.
+7. No code logs titles, URLs, paths, hosts or command lines, at any log level. The log file holds levels,
+   categories, event ids, exception type names and stack traces; never a formatted message.
+8. Until the privacy rules were loaded once, the capture loop records placeholders only (fail closed).
 
 ## 3. Tracking (ISpanTracker)
 
@@ -59,6 +62,9 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
   backwards, all open spans stop at the previous snapshot's time, `Discontinuity` is set, and the current
   snapshot starts new spans at its own time.
 - A tracked signal whose display name, privacy or attributes changed is reported in `AttributeUpdates`.
+- Sleep: when the process did not tick for longer than `MaxSnapshotGapSeconds`, the capture loop closes all spans
+  at the last tick and records the missing time as session state Suspended, so it becomes a gap. Time missing while
+  tracking was paused, or while the application was not running, has no session state and is not a gap.
 
 ## 4. Allocation (IAllocationEngine)
 
@@ -156,7 +162,8 @@ Suggestion dedup keys: `assign:{signalId}:{topicId}`, `rule:{action}:{source}:{f
   activity kind and a note. At most one timer runs.
 - Retro entry: topic, date, from-to or duration, activity, note; editable.
 - Gaps: on return the tray asks what the idle/locked time was; one click assigns it to a recent manual topic,
-  continues the last topic, or marks a break.
+  continues the last topic, or marks a break. Absences longer than 8 hours are not prompted (they would come up
+  every morning) but stay on the gaps page.
 - Forgotten timer: reminder after `ManualTimerReminderMinutes` of continuous computer activity; hard stop after
   `ManualTimerMaxHours`.
 
