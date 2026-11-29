@@ -13,7 +13,7 @@
 #>
 [CmdletBinding()]
 param(
-    # major.minor.patch; defaults to <Version> in Directory.Build.props.
+    # major.minor.patch; defaults to the latest release tag (see Get-ProductVersion in common.ps1).
     [string]$Version,
     [ValidateSet('x64', 'arm64')]
     [string]$Architecture = 'x64',

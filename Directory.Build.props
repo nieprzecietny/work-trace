@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
-    <!-- Product version; packaging/build-msix.ps1 and build-installer.ps1 derive the package versions from it. -->
+    <!--
+      Version of a plain local build only. Releases are numbered from git tags by .github/workflows/release.yml,
+      which passes the number to the build; do not raise this by hand.
+    -->
     <Version>0.1.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

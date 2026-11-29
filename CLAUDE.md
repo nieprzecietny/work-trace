@@ -56,4 +56,7 @@ This machine is the user's real workstation. Their window titles, URLs, hosts, p
 - Commit locally. The repository is public at github.com/nieprzecietny/work-trace: push, tag or publish anything
   only when the owner asks for exactly that, in that request. Before a push, check what the new commits add for
   real desktop content, private paths and addresses.
+- A push to `main` is a release: when it changes `src/`, `packaging/` or the build settings, the release workflow
+  numbers it from the latest tag, tags the commit and publishes the installer and the zip (`docs/packaging.md`).
+  Say so before a push, and never edit a version number by hand.
 - UI text is Polish; code, comments and identifiers are English.

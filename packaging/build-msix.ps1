@@ -26,7 +26,8 @@ param(
     [string]$PublisherDisplayName = 'WorkTrace Dev',
     # Shown name; for the Store it must be a name reserved for the app in Partner Center.
     [string]$DisplayName = 'WorkTrace',
-    # major.minor.patch (defaults to <Version> in Directory.Build.props) or a full four-part version.
+    # major.minor.patch (defaults to the latest release tag, see Get-ProductVersion in common.ps1) or a full
+    # four-part version.
     [string]$Version,
     [ValidateSet('x64', 'arm64')]
     [string]$Architecture = 'x64',

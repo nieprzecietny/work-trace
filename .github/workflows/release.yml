@@ -1,12 +1,16 @@
 name: Release
 
-# Publishes a version: runs the tests, builds the classic installer, a portable zip and the Store package, and
-# creates the GitHub release with the installer and the zip attached. See docs/packaging.md.
+# Publishes a version automatically: every push to main that changes the application gets the next version
+# number, a tag v<number> on that commit, and a GitHub release with the installer and the ready application.
+# Nothing is edited by hand: the number comes from the latest tag (v0.1.4 -> v0.1.5). See docs/packaging.md.
 #
-# Two ways to start it:
-#   - Actions -> Release -> Run workflow (on main): the release is tagged v<Version> on that commit, where
-#     <Version> comes from Directory.Build.props. Raise the version first; an existing tag is refused.
-#   - push a tag v<Version> yourself.
+# The other ways in:
+#   - Actions -> Release -> Run workflow: releases the tip of main and lets you raise the minor or major part
+#     instead of the patch (v0.1.5 -> v0.2.0 or v1.0.0);
+#   - pushing a tag v<major>.<minor>.<patch> releases exactly that number.
+#
+# A push that touches only documentation, tests or the workflows does not release. A commit that already carries
+# a version tag is not released twice.
 #
 # The unsigned MSIX is for the Microsoft Store only (it cannot be installed as it is), so it is kept as a
 # workflow artifact and not attached to the release. Its identity comes from repository variables (Settings ->
@@ -16,21 +20,101 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+    paths:
+      - 'src/**'
+      - 'packaging/**'
+      - 'Directory.Build.props'
+      - 'global.json'
+      - 'WorkTrace.sln'
+      - '!**/*.md'
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version number to raise
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
 
 permissions:
   contents: write
 
+# One release at a time, so two pushes in a row get two consecutive numbers.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Pick the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: version
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force --quiet
+          pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+            if ! [[ "$tag" =~ $pattern ]]; then
+              echo "::error::Tag $tag is not of the form v<major>.<minor>.<patch>."
+              exit 1
+            fi
+          else
+            if [ "$GITHUB_REF_NAME" != "main" ]; then
+              echo "::error::Releases are made from main, not from $GITHUB_REF_NAME."
+              exit 1
+            fi
+
+            existing=$(git tag --points-at HEAD --list 'v[0-9]*' | grep -E "$pattern" | head -n 1 || true)
+            if [ -n "$existing" ]; then
+              echo "::notice::This commit is already released as $existing; nothing to do."
+              exit 0
+            fi
+
+            latest=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E "$pattern" | head -n 1 || true)
+            if [ -z "$latest" ]; then
+              next="0.1.0"
+            else
+              IFS=. read -r major minor patch <<< "${latest#v}"
+              case "$BUMP" in
+                major) major=$((major + 1)); minor=0; patch=0 ;;
+                minor) minor=$((minor + 1)); patch=0 ;;
+                *) patch=$((patch + 1)) ;;
+              esac
+              next="$major.$minor.$patch"
+            fi
+            tag="v$next"
+            echo "::notice::Latest release ${latest:-none}; this one is $tag."
+          fi
+
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   release:
+    name: Build and publish ${{ needs.plan.outputs.tag }}
+    needs: plan
+    if: needs.plan.outputs.tag != ''
     runs-on: windows-latest
     env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
       MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'WorkTrace.Dev' }}
       MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=WorkTrace Dev' }}
       MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'WorkTrace Dev' }}
@@ -42,32 +126,13 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Work out the version and the tag
-        shell: powershell
-        run: |
-          [xml]$props = Get-Content Directory.Build.props -Raw
-          $version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if (-not ($version -match '^\d+\.\d+\.\d+$')) { throw "Directory.Build.props has no <Version>major.minor.patch</Version>." }
-          $tag = "v$version"
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            if ($env:GITHUB_REF_NAME -ne $tag) {
-              throw "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props."
-            }
-          } else {
-            if ($env:GITHUB_REF_NAME -ne 'main') { throw "Start a release from main, not from $env:GITHUB_REF_NAME." }
-            $existing = git ls-remote --tags origin "refs/tags/$tag"
-            if ($existing) { throw "Tag $tag already exists. Raise <Version> in Directory.Build.props before releasing again." }
-          }
-          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
       - name: Test
         run: dotnet test WorkTrace.sln --nologo --filter "Category!=Live"
 
       # Inno Setup comes from NuGet (Tools.InnoSetup), like the other packaging tools.
       - name: Build installer
         shell: powershell
-        run: ./packaging/build-installer.ps1
+        run: ./packaging/build-installer.ps1 -Version "$env:VERSION"
 
       # The same self-contained files the installer carries, for people who prefer to unpack and run.
       - name: Build portable zip
@@ -79,6 +144,7 @@ jobs:
         shell: powershell
         run: >
           ./packaging/build-msix.ps1
+          -Version "$env:VERSION"
           -IdentityName "$env:MSIX_IDENTITY_NAME"
           -Publisher "$env:MSIX_PUBLISHER"
           -PublisherDisplayName "$env:MSIX_PUBLISHER_DISPLAY_NAME"
@@ -120,7 +186,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG @files --clobber
           } else {
-            # Creates the tag on this commit when the workflow was started by hand.
+            # Creates the tag on this commit unless it was pushed by hand.
             gh release create $env:TAG @files --target $env:GITHUB_SHA --title "WorkTrace $env:VERSION" --notes-file $notesFile --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { throw "gh failed with exit code $LASTEXITCODE." }

@@ -8,8 +8,9 @@ WorkTrace ships in three forms, all built from the same self-contained publish (
 | Classic per-user installer (Inno Setup) | `packaging/build-installer.ps1` | `.artifacts/installer/WorkTrace-Setup-<version>-x64.exe` |
 | Portable zip (release workflow only) | `.github/workflows/release.yml` | `WorkTrace-<version>-win-x64-portable.zip` |
 
-The version comes from `<Version>` in `Directory.Build.props` (`0.1.0` gives the MSIX version `0.1.0.0`; the Store
-reserves the fourth part, so it is always `0`).
+Versions come from git tags, not from a file: a release is numbered by the release workflow (see below), and a
+local build is labelled with the latest release tag, or with `<Version>` from `Directory.Build.props` when git
+knows no tag. `0.1.4` gives the MSIX version `0.1.4.0`; the Store reserves the fourth part, so it is always `0`.
 
 Requirements: the .NET SDK from `global.json` and access to nuget.org. No Visual Studio and no installed Windows SDK:
 `makeappx`, `makepri` and `signtool` come from the NuGet package `Microsoft.Windows.SDK.BuildTools`, the Inno Setup
@@ -42,7 +43,7 @@ next to the output and is printed only when a tool fails.
 | `-Publisher` | `CN=WorkTrace Dev` | `Package/Identity/Publisher` (`CN=<GUID>`) |
 | `-PublisherDisplayName` | `WorkTrace Dev` | `Package/Properties/PublisherDisplayName` |
 | `-DisplayName` | `WorkTrace` | a name reserved for the app in Partner Center |
-| `-Version` | from `Directory.Build.props` | must grow with every submission |
+| `-Version` | the latest release tag | must grow with every submission |
 | `-Architecture` | `x64` | `x64` (an `arm64` build is possible but untested) |
 | `-CertificatePath`, `-CertificatePassword` | none | not used for the Store |
 
@@ -132,14 +133,16 @@ three files attached: the installer, the zip and `SHA256SUMS.txt`. The text at t
 `packaging/release-notes.md`; GitHub's generated list of changes follows it. The MSIX is kept as a workflow
 artifact only, because it is for the Store and cannot be installed as it is.
 
-To release:
+Releases are automatic. Nobody edits a version number or pushes a tag:
 
-1. Raise `<Version>` in `Directory.Build.props`, commit and push to `main`. The version is the single source: the
-   tag is always `v` + `<Version>`.
-2. Start the workflow, either way:
-   - on GitHub: Actions → Release → Run workflow (branch `main`), or `gh workflow run release.yml --ref main`.
-     The workflow tags that commit itself and refuses when the tag already exists;
-   - or push the tag: `git tag v<Version> && git push origin v<Version>`. A tag that differs from `<Version>`
-     is refused.
+- **Every push to `main` that changes the application** (`src/`, `packaging/`, the solution or build settings;
+  not documentation, tests or workflows alone) is released. The workflow takes the latest tag, raises the patch
+  part (`v0.1.4` becomes `v0.1.5`), tags the pushed commit with it and publishes the release. Two pushes in a
+  row give two consecutive numbers.
+- **A bigger step** (`v0.2.0`, `v1.0.0`): Actions → Release → Run workflow, and choose `minor` or `major`, or
+  `gh workflow run release.yml --ref main -f bump=minor`. This releases the tip of `main`.
+- **An exact number:** push the tag yourself, `git tag v1.0.0 && git push origin v1.0.0`.
 
-Running it again for an existing release (after a failed step, with the tag pushed) replaces the attached files.
+A commit that already carries a version tag is not released again. When a release run fails before publishing
+(a failing test, for example), nothing is tagged: fix it and push, or start the workflow by hand. Running it for
+a tag whose release exists replaces the attached files.

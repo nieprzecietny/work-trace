@@ -24,7 +24,22 @@ function Invoke-Native {
 }
 
 function Get-ProductVersion {
-    # <Version> from Directory.Build.props, e.g. "0.1.0".
+    # The version a local build is labelled with: the latest release tag (v0.1.4 -> "0.1.4") when git knows one,
+    # else <Version> from Directory.Build.props. Releases are numbered by the release workflow, which passes
+    # -Version to the scripts; nobody edits a version by hand.
+    $tag = $null
+    try {
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $tag = & git -C $script:RepoRoot tag --list 'v[0-9]*' --sort=-v:refname 2>$null |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+    } catch {
+        $tag = $null
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($tag) { return $tag.Substring(1) }
+
     [xml]$props = Get-Content (Join-Path $script:RepoRoot 'Directory.Build.props') -Raw
     $node = $props.SelectSingleNode('/Project/PropertyGroup/Version')
     if ($null -eq $node -or -not ($node.InnerText -match '^\d+\.\d+\.\d+$')) {
