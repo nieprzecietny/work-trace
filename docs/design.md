@@ -33,7 +33,9 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 ## 2. Privacy (hard requirements)
 
 1. The application makes no outbound network connection. The dashboard listens on 127.0.0.1 only, requires the
-   token handed out by the tray icon, and validates the Host header.
+   token handed out by the tray icon, and validates the Host header. The token exchange redirects to the start
+   page, or to one of the dashboard's own pages named in the link (a single path segment such as `/luki`); it
+   never redirects anywhere else.
 2. Private browsing windows and anything matching a MarkPrivate rule are never stored: only the per-source
    `(private)` placeholder accrues duration.
 3. Hybrid default when no gate rule matches: Window and BrowserTab signals are `Unknown`; all other sources are
@@ -169,6 +171,11 @@ Suggestion dedup keys: `assign:{signalId}:{topicId}`, `rule:{action}:{source}:{f
 - Gaps: on return the tray asks what the idle/locked time was; one click assigns it to a recent manual topic,
   continues the last topic, or marks a break. Absences longer than 8 hours are not prompted (they would come up
   every morning) but stay on the gaps page.
+- The gap prompt is a card in the corner of the primary screen, in the system's light or dark app mode: the
+  length and the time range of the absence, up to four recent topics (name, the topics above it, its colour),
+  "Przerwa", a link that opens the gaps page for any other topic, and "Później". It never takes focus, ignores
+  clicks in the first 0.4 s after it appears (a click meant for the window underneath), and closes itself after
+  two minutes, counted only while the pointer is elsewhere.
 - Forgotten timer: reminder after `ManualTimerReminderMinutes` of continuous computer activity; hard stop after
   `ManualTimerMaxHours`.
 

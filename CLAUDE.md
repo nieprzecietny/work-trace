@@ -15,6 +15,12 @@ dotnet test tests/WorkTrace.E2E.Tests --nologo        # dashboard in headless Ed
 The end-to-end tests start the app with `--demo` and a throwaway Edge profile; screenshots land in
 `.artifacts/e2e/`. They are Category=Live, so the default test run skips them.
 
+Tray windows are drawn off screen by the ordinary tests (`GapPromptFormTests`), on synthetic topics, into
+`.artifacts/tray/`; look at those pictures after changing how a tray window looks. `GapPromptLiveTests`
+(Category=Live) shows the card on the desktop for a second over its own backdrop window, to check what the
+compositor adds (round corners, shadow) and that it takes no focus; it keeps the picture only when nothing but
+the two fixture windows was inside the captured rectangle.
+
 Warnings are errors. The build must stay at zero warnings.
 
 ## Privacy rules for anyone developing here (people and agents)

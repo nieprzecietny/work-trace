@@ -72,12 +72,15 @@ public sealed class TrayHost(
         return Task.CompletedTask;
     }
 
-    /// <summary>Opens the dashboard (token exchange URL) in the default browser. Safe from any thread.</summary>
-    public void OpenDashboard()
+    /// <summary>
+    /// Opens the dashboard (token exchange URL) in the default browser, on its start page or on one of its own
+    /// pages. Safe from any thread.
+    /// </summary>
+    public void OpenDashboard(string? page = null)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(endpoint.AuthUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(page is null ? endpoint.AuthUrl : endpoint.AuthUrlFor(page)) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -236,8 +239,12 @@ public sealed class TrayHost(
 
         var control = _control;
         var manual = _manual;
-        var topics = recent.Select(t => (t, _tree.PathOf(t.Id))).ToList();
-        var form = new GapPromptForm(gap, topics, topicId => GapPrompts.ResolveAsync(manual, control, gap, topicId));
+        var choices = recent.Select(t => GapChoice.For(_tree, t)).ToList();
+        var form = new GapPromptForm(
+            gap,
+            choices,
+            topicId => GapPrompts.ResolveAsync(manual, control, gap, topicId),
+            openGaps: () => OpenDashboard(DashboardEndpoint.GapsPage));
         form.FormClosed += (_, _) =>
         {
             if (ReferenceEquals(_gapPrompt, form))

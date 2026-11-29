@@ -45,6 +45,32 @@ public class NavigationTests(DemoApp app)
     }
 
     [Fact]
+    public async Task The_link_from_the_gap_prompt_signs_in_and_lands_on_the_gaps_page()
+    {
+        var context = await app.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{app.BaseUrl}/auth?token={app.Token}&to=%2Fluki");
+        await DemoApp.ReadyAsync(page);
+
+        Assert.Equal(app.BaseUrl + "/luki", page.Url);
+        await DemoApp.AssertNoErrorUiAsync(page);
+        Assert.True(await page.GetByRole(AriaRole.Heading, new() { Name = "Luki" }).First.IsVisibleAsync());
+    }
+
+    [Fact]
+    public async Task A_landing_page_outside_the_dashboard_is_ignored()
+    {
+        var context = await app.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync($"{app.BaseUrl}/auth?token={app.Token}&to=%2F%2Fexample.invalid");
+        await DemoApp.ReadyAsync(page);
+
+        Assert.Equal(app.BaseUrl + "/", page.Url);
+    }
+
+    [Fact]
     public async Task Without_the_cookie_the_dashboard_answers_401()
     {
         using var playwright = await Playwright.CreateAsync();

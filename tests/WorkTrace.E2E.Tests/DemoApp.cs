@@ -74,8 +74,8 @@ public sealed class DemoApp : IAsyncLifetime
         _process?.Dispose();
     }
 
-    /// <summary>A fresh, authenticated browser page (its own cookie jar).</summary>
-    public async Task<IPage> NewPageAsync()
+    /// <summary>A fresh browser context (its own, empty cookie jar): not signed in yet.</summary>
+    public async Task<IBrowserContext> NewContextAsync()
     {
         var context = await _browser!.NewContextAsync(new BrowserNewContextOptions
         {
@@ -83,6 +83,13 @@ public sealed class DemoApp : IAsyncLifetime
             ViewportSize = new ViewportSize { Width = 1440, Height = 1000 },
         });
         context.SetDefaultTimeout(15_000);
+        return context;
+    }
+
+    /// <summary>A fresh, authenticated browser page (its own cookie jar).</summary>
+    public async Task<IPage> NewPageAsync()
+    {
+        var context = await NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync($"{BaseUrl}/auth?token={Token}");
         await ReadyAsync(page);

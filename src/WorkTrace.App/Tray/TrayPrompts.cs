@@ -148,5 +148,12 @@ public static class GapPrompts
         return hours == 0 ? $"{rest} min" : rest == 0 ? $"{hours} h" : $"{hours} h {rest} min";
     }
 
-    public static string Question(GapCandidate gap) => $"Nie było Cię {Length(gap.Length)} — co robiłeś?";
+    public static string Question(GapCandidate gap) => $"{Title(gap)} — co robiłeś?";
+
+    /// <summary>"Nie było Cię 1 h 15 min".</summary>
+    public static string Title(GapCandidate gap) => $"Nie było Cię {Length(gap.Length)}";
+
+    /// <summary>"12:10–13:25 · Co wtedy robiłeś?", in local time.</summary>
+    public static string Subtitle(GapCandidate gap, TimeZoneInfo? zone = null) =>
+        $"{Fmt.Time(gap.StartUtc, zone)}–{Fmt.Time(gap.EndUtc, zone)} · Co wtedy robiłeś?";
 }

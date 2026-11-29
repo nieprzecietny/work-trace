@@ -7,7 +7,8 @@ namespace WorkTrace.App.Hosting;
 /// First middleware of the pipeline. In order:
 /// 1. the Host header must be the loopback host and the dashboard port (DNS rebinding);
 /// 2. a present Origin header must be the dashboard's own origin (cross-site WebSocket / POST);
-/// 3. <c>/auth?token=…</c> exchanges the per-process token for an HttpOnly, SameSite=Strict cookie;
+/// 3. <c>/auth?token=…</c> exchanges the per-process token for an HttpOnly, SameSite=Strict cookie and redirects
+///    to the start page, or to the dashboard page named by <c>to</c> (<see cref="DashboardEndpoint.IsLocalPage"/>);
 /// 4. every other request, including static files and the Blazor hub, needs that cookie.
 /// </summary>
 public sealed class DashboardSecurityMiddleware(RequestDelegate next, DashboardEndpoint endpoint)
@@ -69,7 +70,8 @@ public sealed class DashboardSecurityMiddleware(RequestDelegate next, DashboardE
             IsEssential = true,
         });
         context.Response.Headers.CacheControl = "no-store";
-        context.Response.Redirect("/");
+        var page = context.Request.Query[DashboardEndpoint.PageParameter].ToString();
+        context.Response.Redirect(DashboardEndpoint.IsLocalPage(page) ? page : "/");
     }
 
     internal bool IsAllowedHost(HostString host)

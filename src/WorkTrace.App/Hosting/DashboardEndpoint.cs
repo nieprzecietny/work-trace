@@ -33,6 +33,30 @@ public sealed class DashboardEndpoint
     /// <summary>The URL the tray opens: exchanges the token for the cookie and redirects to the dashboard.</summary>
     public string AuthUrl => $"{BaseUrl}/auth?token={Uri.EscapeDataString(Token)}";
 
+    /// <summary>Path of the gaps page.</summary>
+    public const string GapsPage = "/luki";
+
+    /// <summary>Query parameter of <c>/auth</c> naming the page to land on.</summary>
+    public const string PageParameter = "to";
+
+    private static readonly System.Buffers.SearchValues<char> PageCharacters =
+        System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-");
+
+    /// <summary>
+    /// Like <see cref="AuthUrl"/>, landing on one of the dashboard's own pages. Anything that is not a
+    /// <see cref="IsLocalPage">local page</see> gives the plain URL.
+    /// </summary>
+    public string AuthUrlFor(string page) =>
+        IsLocalPage(page) && page.Length > 1 ? $"{AuthUrl}&{PageParameter}={Uri.EscapeDataString(page)}" : AuthUrl;
+
+    /// <summary>
+    /// True for a path the token exchange may redirect to: a slash and one segment of lower-case letters, digits
+    /// and hyphens ("/luki"). Nothing with a second slash, a backslash, a scheme, a dot or a query passes, so the
+    /// redirect cannot leave the dashboard.
+    /// </summary>
+    public static bool IsLocalPage(string? path) =>
+        path is { Length: > 0 and <= 64 } && path[0] == '/' && !path.AsSpan(1).ContainsAnyExcept(PageCharacters);
+
     /// <summary>
     /// Fixed port when one was given; otherwise the settings value, where 0 picks a free port and saves it.
     /// Without a settings store (not wired yet) a free port is used.

@@ -70,6 +70,60 @@ public sealed class SecurityMiddlewareTests
     }
 
     [Fact]
+    public async Task Token_exchange_can_land_on_a_page_of_the_dashboard()
+    {
+        var (context, next, _) = await InvokeAsync("/auth", "?token=secret-token&to=%2Fluki");
+
+        Assert.False(next);
+        Assert.Equal(StatusCodes.Status302Found, context.Response.StatusCode);
+        Assert.Equal("/luki", context.Response.Headers.Location.ToString());
+        Assert.Contains($"{DashboardEndpoint.CookieName}={_endpoint.CookieValue}", context.Response.Headers.SetCookie.ToString());
+    }
+
+    [Theory]
+    [InlineData("//evil.example")]
+    [InlineData("/\\evil.example")]
+    [InlineData("https://evil.example/")]
+    [InlineData("evil.example")]
+    [InlineData("/luki/../x")]
+    [InlineData("/luki?x=1")]
+    [InlineData("/luki#x")]
+    [InlineData("/Luki")]
+    [InlineData("/lu ki")]
+    [InlineData("/%2f%2fevil.example")]
+    [InlineData("")]
+    public async Task Token_exchange_never_redirects_out_of_the_dashboard(string target)
+    {
+        var (context, _, _) = await InvokeAsync("/auth", "?token=secret-token&to=" + Uri.EscapeDataString(target));
+
+        Assert.Equal(StatusCodes.Status302Found, context.Response.StatusCode);
+        Assert.Equal("/", context.Response.Headers.Location.ToString());
+    }
+
+    [Fact]
+    public async Task A_landing_page_does_not_help_without_the_token()
+    {
+        var (context, next, _) = await InvokeAsync("/auth", "?token=wrong&to=%2Fluki");
+
+        Assert.False(next);
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+        Assert.Empty(context.Response.Headers.SetCookie.ToString());
+        Assert.Empty(context.Response.Headers.Location.ToString());
+    }
+
+    [Fact]
+    public void The_tray_link_to_a_page_carries_the_token_and_only_a_local_page()
+    {
+        Assert.Equal($"http://127.0.0.1:{Port}/auth?token=secret-token&to=%2Fluki", _endpoint.AuthUrlFor(DashboardEndpoint.GapsPage));
+        Assert.Equal(_endpoint.AuthUrl, _endpoint.AuthUrlFor("/"));
+        Assert.Equal(_endpoint.AuthUrl, _endpoint.AuthUrlFor("//evil.example"));
+        Assert.Equal(_endpoint.AuthUrl, _endpoint.AuthUrlFor("https://evil.example"));
+        Assert.True(DashboardEndpoint.IsLocalPage("/do-oznaczenia"));
+        Assert.False(DashboardEndpoint.IsLocalPage(null));
+        Assert.False(DashboardEndpoint.IsLocalPage("/" + new string('a', 64)));
+    }
+
+    [Fact]
     public async Task Wrong_token_is_rejected_without_a_cookie()
     {
         var (context, next, _) = await InvokeAsync("/auth", "?token=wrong");
