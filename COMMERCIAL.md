@@ -19,25 +19,28 @@ for.
   computers. A team of ten pays USD 100 a year.
 - **Free for open-source work:** if the time you track and bill is work on open-source software, you pay
   nothing, however many seats you have.
-- **What you get:** the right to use and change WorkTrace under commercial terms instead of the AGPL, so your
-  changes can stay yours, and the knowledge that you pay for the work that keeps it maintained.
+- **How to pay:** through GitHub Sponsors, <https://github.com/sponsors/nieprzecietny>: a one-time payment of
+  USD 10 for each seat covers one year.
 
 ### Do I need it?
 
-The AGPL already allows you to run WorkTrace at work without paying, as long as you keep to its terms. The
-commercial license is
+The AGPL already allows you to run WorkTrace at work without paying, and to change it for your own use, as long
+as you keep to its terms. The commercial license is
 
-- **required** when you want to do what the AGPL does not allow: distribute a changed WorkTrace or a product
-  that contains it without publishing the source code, build it into a closed product or service, or use it in
-  an organisation whose policy rules out AGPL software;
+- **required** when your organisation's policy rules out AGPL software: the seats let you use WorkTrace under
+  commercial terms instead. Open an issue as described below to get the license in writing;
 - **the fair way to pay** in every other case where WorkTrace helps you bill commercial work. This is how the
   project is funded.
 
-## How to get it
+### Closed products and redistribution
+
+Seats cover using WorkTrace. Distributing a changed WorkTrace without publishing its source code, or building
+WorkTrace or parts of it into a closed product or service, needs a separate agreement.
+
+## Questions, written licenses, separate agreements
 
 Open an issue titled "Commercial license" at <https://github.com/nieprzecietny/work-trace/issues>, saying only
-how many seats you need; do not put confidential details into a public issue. You will get a private contact
-and the license terms in reply.
+what you need; do not put confidential details into a public issue. You will get a private contact in reply.
 
 ## Contributions
 
@@ -67,22 +70,26 @@ który dostają pieniądze.
   własnych komputerów. Zespół dziesięciu osób płaci 100 USD rocznie.
 - **Za darmo przy pracy nad open source:** jeśli czas, który rejestrujesz i rozliczasz, to praca nad
   oprogramowaniem open source, nie płacisz nic, niezależnie od liczby stanowisk.
-- **Co dostajesz:** prawo do używania i zmieniania WorkTrace na warunkach komercyjnych zamiast AGPL, czyli
-  Twoje zmiany mogą zostać u Ciebie, oraz pewność, że płacisz za pracę, dzięki której program jest rozwijany.
+- **Jak zapłacić:** przez GitHub Sponsors, <https://github.com/sponsors/nieprzecietny>: jednorazowa wpłata
+  10 USD za każde stanowisko obejmuje jeden rok.
 
 ### Czy jej potrzebuję?
 
-AGPL już teraz pozwala używać WorkTrace w pracy bez opłat, o ile trzymasz się jej warunków. Licencja
-komercyjna jest
+AGPL już teraz pozwala używać WorkTrace w pracy bez opłat i zmieniać go na własny użytek, o ile trzymasz się
+jej warunków. Licencja komercyjna jest
 
-- **wymagana**, gdy chcesz zrobić to, na co AGPL nie pozwala: rozpowszechniać zmieniony WorkTrace albo produkt,
-  który go zawiera, bez publikowania kodu źródłowego, wbudować go w zamknięty produkt lub usługę, albo używać
-  go w organizacji, której polityka wyklucza oprogramowanie na AGPL;
+- **wymagana**, gdy polityka Twojej organizacji wyklucza oprogramowanie na AGPL: opłacone stanowiska pozwalają
+  używać WorkTrace na warunkach komercyjnych. Żeby dostać licencję na piśmie, załóż zgłoszenie opisane niżej;
 - **uczciwym sposobem zapłaty** w każdym innym przypadku, gdy WorkTrace pomaga Ci rozliczać pracę zarobkową.
   Z tego finansowany jest projekt.
 
-## Jak ją uzyskać
+### Zamknięte produkty i dalsze rozpowszechnianie
+
+Stanowiska obejmują używanie WorkTrace. Rozpowszechnianie zmienionego WorkTrace bez publikowania kodu
+źródłowego albo wbudowanie WorkTrace lub jego części w zamknięty produkt lub usługę wymaga osobnej umowy.
+
+## Pytania, licencja na piśmie, osobne umowy
 
 Załóż zgłoszenie o tytule „Commercial license” na <https://github.com/nieprzecietny/work-trace/issues>
-i napisz tylko, ilu stanowisk potrzebujesz; nie podawaj poufnych szczegółów w publicznym zgłoszeniu.
-W odpowiedzi dostaniesz prywatny kontakt i warunki licencji.
+i napisz tylko, czego potrzebujesz; nie podawaj poufnych szczegółów w publicznym zgłoszeniu. W odpowiedzi
+dostaniesz prywatny kontakt.

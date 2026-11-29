@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/nieprzecietny/work-trace/actions/workflows/ci.yml/badge.svg)](https://github.com/nieprzecietny/work-trace/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa.svg)](https://github.com/sponsors/nieprzecietny)
 
 Polska wersja: [README.pl.md](README.pl.md)
 
@@ -165,9 +166,10 @@ changed version on to others, or let others use it over a network, you have to g
 the same license.
 
 If you use WorkTrace to bill commercial work, there is a commercial license for USD 10 per seat per year, free
-when the work you bill is open source. It is required for distributing changes without the source or building
-WorkTrace into a closed product, and otherwise it is the fair way to pay for the tool: see
-[COMMERCIAL.md](COMMERCIAL.md).
+when the work you bill is open source, paid through
+[GitHub Sponsors](https://github.com/sponsors/nieprzecietny). The AGPL does not oblige you to buy it; it is the
+fair way to pay for the tool, and what an organisation that cannot use AGPL software needs. Closed products
+built on WorkTrace need a separate agreement. Details: [COMMERCIAL.md](COMMERCIAL.md).
 
 This summary is not legal advice; the license text is what counts. Third-party components and their licenses
 are listed in [NOTICE](NOTICE).

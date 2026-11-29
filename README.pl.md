@@ -157,9 +157,10 @@ przekazujesz zmienioną wersję innym albo udostępniasz ją innym przez sieć, 
 tej samej licencji.
 
 Jeśli używasz WorkTrace do rozliczania pracy zarobkowej, jest licencja komercyjna za 10 USD za stanowisko
-rocznie, darmowa, gdy rozliczana praca to open source. Jest wymagana przy rozpowszechnianiu zmian bez kodu
-źródłowego albo wbudowaniu WorkTrace w zamknięty produkt, a w pozostałych przypadkach to uczciwy sposób zapłaty
-za narzędzie: zobacz [COMMERCIAL.md](COMMERCIAL.md).
+rocznie, darmowa, gdy rozliczana praca to open source, opłacana przez
+[GitHub Sponsors](https://github.com/sponsors/nieprzecietny). AGPL nie zobowiązuje do jej kupna; to uczciwy
+sposób zapłaty za narzędzie oraz rozwiązanie dla organizacji, które nie mogą używać oprogramowania na AGPL.
+Zamknięte produkty zbudowane na WorkTrace wymagają osobnej umowy. Szczegóły: [COMMERCIAL.md](COMMERCIAL.md).
 
 To streszczenie nie jest poradą prawną; wiążący jest tekst licencji. Komponenty innych autorów i ich licencje
 są wymienione w pliku [NOTICE](NOTICE).
