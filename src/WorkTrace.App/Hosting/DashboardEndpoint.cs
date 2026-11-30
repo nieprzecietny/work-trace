@@ -57,22 +57,33 @@ public sealed class DashboardEndpoint
     public static bool IsLocalPage(string? path) =>
         path is { Length: > 0 and <= 64 } && path[0] == '/' && !path.AsSpan(1).ContainsAnyExcept(PageCharacters);
 
+    /// <summary>Path of the settings page.</summary>
+    public const string SettingsPage = "/ustawienia";
+
     /// <summary>
-    /// The port the settings held when this run could not listen on it; null otherwise. <see cref="Port"/> is then
-    /// its replacement, already saved in its place, so whatever was set up against the old address (an assistant's
-    /// MCP address) has to be pointed at the new one.
+    /// The port the settings held when this run could not listen on it, with what was in the way; null otherwise.
+    /// <see cref="Port"/> is then its replacement, already saved in its place, so whatever was set up against the
+    /// old address (an assistant's MCP address) has to be pointed at the new one.
     /// </summary>
-    public int? ReplacedSavedPort { get; private set; }
+    public PortConflict? SavedPortConflict { get; private set; }
+
+    /// <summary>The port of <see cref="SavedPortConflict"/>.</summary>
+    public int? ReplacedSavedPort => SavedPortConflict?.Port;
+
+    /// <summary>How long the port gets to be free after its holder was closed.</summary>
+    internal TimeSpan PortReleaseWait { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Fixed port when one was given; otherwise the settings value, where 0 picks a free port and saves it.
     /// The port looks after itself: a saved one that cannot be listened on (taken by another program, or inside a
     /// range Windows reserved at boot) is replaced by a free one, which is saved, see
-    /// <see cref="ReplacedSavedPort"/>. The tracker must start without anyone setting a port by hand, and the port
+    /// <see cref="SavedPortConflict"/>. The tracker must start without anyone setting a port by hand, and the port
     /// stays the same from start to start for as long as it works.
+    /// With <paramref name="conflicts"/> the reason is found out, and when it is a program that can be closed the
+    /// user is asked first: closing it keeps the saved port. No answer means another port.
     /// Without a settings store (not wired yet) a free port is used.
     /// </summary>
-    public async Task<int> ResolvePortAsync(ISettingsStore? settingsStore, CancellationToken ct = default)
+    public async Task<int> ResolvePortAsync(ISettingsStore? settingsStore, IPortConflictHandler? conflicts = null, CancellationToken ct = default)
     {
         if (Port > 0)
         {
@@ -88,18 +99,50 @@ public sealed class DashboardEndpoint
         var settings = await settingsStore.GetAsync(ct);
         if (settings.DashboardPort is > 0 and <= 65535)
         {
-            if (CanListenOn(settings.DashboardPort))
+            var saved = settings.DashboardPort;
+            var error = ProbeListen(saved);
+            if (error == SocketError.Success)
             {
-                Port = settings.DashboardPort;
+                Port = saved;
                 return Port;
             }
 
-            ReplacedSavedPort = settings.DashboardPort;
+            var conflict = conflicts?.Describe(saved, error) ?? PortConflict.FromError(saved, error);
+            if (conflicts is not null && conflict.Holder is { CanClose: true } holder
+                && await conflicts.AskAsync(conflict, ct) == PortChoice.CloseProgram
+                && await conflicts.CloseAsync(holder, ct)
+                && await BecomesFreeAsync(saved, ct))
+            {
+                Port = saved;
+                return Port;
+            }
+
+            SavedPortConflict = conflict;
         }
 
         Port = PickFreePort();
         await settingsStore.SaveAsync(settings with { DashboardPort = Port }, ct);
         return Port;
+    }
+
+    /// <summary>A closed program's sockets are released a moment after it ends.</summary>
+    private async Task<bool> BecomesFreeAsync(int port, CancellationToken ct)
+    {
+        var step = TimeSpan.FromMilliseconds(100);
+        for (var waited = TimeSpan.Zero; ; waited += step)
+        {
+            if (CanListenOn(port))
+            {
+                return true;
+            }
+
+            if (waited >= PortReleaseWait)
+            {
+                return false;
+            }
+
+            await Task.Delay(step, ct);
+        }
     }
 
     // Windows takes the port of a bind to port 0 from its dynamic range (49152 and up unless reconfigured). Hyper-V
@@ -133,18 +176,24 @@ public sealed class DashboardEndpoint
     }
 
     /// <summary>True when a loopback listener can be opened on the port right now.</summary>
-    public static bool CanListenOn(int port)
+    public static bool CanListenOn(int port) => ProbeListen(port) == SocketError.Success;
+
+    /// <summary>
+    /// Opens and closes a loopback listener on the port. The error tells the reasons apart: access denied for a
+    /// port inside a range Windows reserved, address in use for one a program holds.
+    /// </summary>
+    internal static SocketError ProbeListen(int port)
     {
         try
         {
             using var listener = new TcpListener(IPAddress.Loopback, port);
             listener.Start();
             listener.Stop();
-            return true;
+            return SocketError.Success;
         }
-        catch (SocketException)
+        catch (SocketException ex)
         {
-            return false;
+            return ex.SocketErrorCode;
         }
     }
 

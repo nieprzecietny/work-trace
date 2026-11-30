@@ -117,13 +117,9 @@ else if (_saved)
                 Panel działa pod adresem @Endpoint.BaseUrl. Zmiana portu obowiązuje po ponownym uruchomieniu.
                 Gdy zapisany port jest przy starcie niedostępny, aplikacja sama wybiera nowy i go zapisuje.
             </p>
-            @if (Endpoint.ReplacedSavedPort is { } replacedPort)
+            @if (Endpoint.SavedPortConflict is { } portConflict)
             {
-                <div class="alert alert-error">
-                    Port @replacedPort był przy starcie niedostępny (zajęty przez inny program albo zarezerwowany przez system Windows),
-                    więc aplikacja wybrała i zapisała nowy: @Endpoint.Port. Programy ustawione na stary adres, na przykład asystent
-                    korzystający z MCP, trzeba przestawić na nowy.
-                </div>
+                <div class="alert alert-error">@WorkTrace.App.Hosting.PortConflictTexts.Replaced(portConflict, Endpoint.Port)</div>
             }
         </section>
 

@@ -108,9 +108,7 @@ public sealed class TrayHost(
     {
         try
         {
-            WinForms.Application.SetHighDpiMode(WinForms.HighDpiMode.PerMonitorV2);
-            WinForms.Application.EnableVisualStyles();
-            WinForms.Application.SetCompatibleTextRenderingDefault(false);
+            WinFormsSetup.EnsureInitialized();
             SynchronizationContext.SetSynchronizationContext(new WinForms.WindowsFormsSynchronizationContext());
 
             using var invoker = new WinForms.Control();
@@ -138,6 +136,12 @@ public sealed class TrayHost(
             };
             icon.BalloonTipClosed += (_, _) => _balloonClick = null;
             UpdateIcon();
+            if (endpoint.SavedPortConflict is { } portConflict)
+            {
+                // The saved port was blocked at start and replaced: say why, and where the new address is.
+                _balloonClick = () => OpenDashboard(DashboardEndpoint.SettingsPage);
+                icon.ShowBalloonTip(15000, "WorkTrace", PortConflictTexts.Notice(portConflict, endpoint.Port), WinForms.ToolTipIcon.Warning);
+            }
 
             if (_control is not null)
             {

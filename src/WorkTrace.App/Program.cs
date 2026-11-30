@@ -84,11 +84,12 @@ else
     await app.Services.GetRequiredService<DatabaseMaintenance>().SeedBuiltinRulesAsync(app.Services.GetRequiredService<IRuleStore>());
 }
 
-await endpoint.ResolvePortAsync(app.Services.GetService<ISettingsStore>());
-if (endpoint.ReplacedSavedPort is not null)
+// Real mode only: the demo never asks a question and never closes anything.
+await endpoint.ResolvePortAsync(app.Services.GetService<ISettingsStore>(), demo is null ? new WindowsPortConflictHandler() : null);
+if (endpoint.SavedPortConflict is { } portConflict)
 {
-    // The file log keeps the event name and nothing of the message, which is all a reader needs here.
-    app.Logger.LogWarning(new EventId(100, "SavedDashboardPortReplaced"), "The saved dashboard port cannot be listened on; a new one was picked and saved.");
+    // The file log keeps the event name and nothing of the message; the name says what was in the way, never which program.
+    app.Logger.LogWarning(new EventId(100, "SavedDashboardPortReplaced:" + portConflict.Block), "The saved dashboard port cannot be listened on; a new one was picked and saved.");
 }
 
 app.Urls.Clear();

@@ -243,3 +243,24 @@ shown on the settings page; it is not written to the log file.
 - Each project registers its services with a public static `IServiceCollection` extension; collectors use the
   `AddWorkTraceCapture*` naming so the Diag tool finds them.
 - Tests use xUnit. Tests that touch the live desktop carry `[Trait("Category", "Live")]`.
+
+## 9. Dashboard port at start
+
+The dashboard listens on one loopback port, saved in the settings so that the address (and with it an assistant's
+MCP address) stays the same from start to start. A blocked port must never keep the tracker from starting.
+
+- A new port is a random free one from 20000-44999. Windows hands out and reserves ports from 49152 up: Hyper-V
+  and WinNAT reserve blocks of a hundred there at every boot, different ones each time.
+- At start the saved port is tried first. When it cannot be listened on, the reason is found out:
+  - **A range Windows reserved** (bind fails with access denied, nothing holds the port): there is no program to
+    name or close. A new port is picked and saved.
+  - **A program holds it** (found in the system's TCP table): when the program can be closed, a tray card names
+    it (process name and id, nothing else is read) and asks: close it and keep the port, or use another port.
+    No answer within 30 seconds, the cross, or a program that cannot be closed (the system's, another user's,
+    an elevated one) all mean another port.
+- Closing is as gentle as the program allows: one with a window is asked to close and given 15 seconds, and is
+  never ended by force; one without a window cannot be asked and is ended. Only the program that was named is
+  closed. When the port is not free afterwards, a new one is picked.
+- A replaced port is announced by a tray balloon and on the settings page for the rest of that run, with the
+  reason and the new port. The log gets the event and the kind of reason, never the program's name.
+- The demo mode asks nothing and closes nothing.
