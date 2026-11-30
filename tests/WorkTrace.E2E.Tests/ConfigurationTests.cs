@@ -157,6 +157,15 @@ public class ConfigurationTests(DemoApp app)
         // The foot and the section say the same version.
         var version = System.Text.RegularExpressions.Regex.Match(await foot.InnerTextAsync(), @"\d+\.\d+\.\d+").Value;
         await Assertions.Expect(about).ToContainTextAsync("Wersja: " + version);
+
+        // The update check: a button and a link to the download page that gives the dashboard's address away to nobody.
+        var download = about.GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Strona pobierania" });
+        await Assertions.Expect(download).ToHaveAttributeAsync("href", "https://github.com/nieprzecietny/work-trace/releases/latest");
+        await Assertions.Expect(download).ToHaveAttributeAsync("rel", "noopener noreferrer");
+        await Assertions.Expect(download).ToHaveAttributeAsync("target", "_blank");
+        // The demo never connects: the button answers without asking anybody.
+        await about.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Sprawdź, czy jest nowsza wersja" }).ClickAsync();
+        await Assertions.Expect(about.Locator(".update-result")).ToContainTextAsync("Tryb demo nie łączy się z siecią.");
         await about.ScreenshotAsync(new LocatorScreenshotOptions { Path = Path.Combine(DemoApp.ScreenshotDirectory, "ustawienia-o-programie.png") });
         await DemoApp.ScreenshotAsync(page, "o-programie-stopka");
         await DemoApp.AssertNoErrorUiAsync(page);

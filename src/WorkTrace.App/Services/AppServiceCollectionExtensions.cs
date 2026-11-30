@@ -15,6 +15,8 @@ public static class AppServiceCollectionExtensions
     {
         // Not replaced in demo mode: the settings page should show what the installed build would show.
         services.TryAddSingleton<IPackageInfo, Kernel32PackageInfo>();
+        // Makes no connection until the user asks for the update check, and none at all in the demo.
+        services.TryAddSingleton<IUpdateChecker, GitHubUpdateChecker>();
         services.AddSingleton<AppControlService>();
         services.AddSingleton<IAppControl>(sp => sp.GetRequiredService<AppControlService>());
         services.AddSingleton<IReportService, ReportService>();

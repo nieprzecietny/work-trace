@@ -83,9 +83,10 @@ public sealed class HostingTests
         Assert.Equal(Path.Combine(paths.Directory, "model"), paths.ModelDirectory);
     }
 
-    /// <summary>Design section 2.1: the application makes no outbound network connection.</summary>
-    [Fact]
-    public void Source_uses_no_outbound_network_api()
+    /// <summary>The update check: the one file that may use a network API (design section 2.1).</summary>
+    private static readonly string UpdateCheckFile = Path.Combine("src", "WorkTrace.App", "Services", "UpdateChecker.cs");
+
+    private static (string Root, List<string> Files) SourceFiles(params string[] patterns)
     {
         var root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "WorkTrace.sln")))
@@ -94,18 +95,75 @@ public sealed class HostingTests
         }
 
         Assert.NotNull(root);
-        var forbidden = new Regex(@"\b(HttpClient|WebClient|TcpClient|WebRequest)\b|\bDns\.|\bnew\s+Socket\b", RegexOptions.CultureInvariant);
-        var files = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+        var files = patterns
+            .SelectMany(pattern => Directory.EnumerateFiles(Path.Combine(root, "src"), pattern, SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
                 && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
             .ToList();
         Assert.True(files.Count > 50, $"only {files.Count} source files found");
+        return (root, files);
+    }
+
+    /// <summary>
+    /// Design section 2.1: the application makes no outbound network connection of its own. The update check,
+    /// which the user starts by hand, is the one exception and lives in one file; nothing else may use a network API.
+    /// </summary>
+    [Fact]
+    public void Source_uses_no_outbound_network_api_outside_the_update_check()
+    {
+        var (root, files) = SourceFiles("*.cs");
+        var forbidden = new Regex(@"\b(HttpClient|WebClient|TcpClient|WebRequest|SocketsHttpHandler|HttpMessageInvoker)\b|\bDns\.|\bnew\s+Socket\b", RegexOptions.CultureInvariant);
 
         var hits = files
             .SelectMany(f => File.ReadLines(f).Select((line, i) => (File: Path.GetRelativePath(root, f), Line: i + 1, Text: line)))
             .Where(x => forbidden.IsMatch(x.Text))
-            .Select(x => $"{x.File}:{x.Line}")
             .ToList();
-        Assert.True(hits.Count == 0, "Outbound network API used at: " + string.Join(", ", hits));
+
+        var elsewhere = hits.Where(x => !x.File.Equals(UpdateCheckFile, StringComparison.OrdinalIgnoreCase)).Select(x => $"{x.File}:{x.Line}").ToList();
+        Assert.True(elsewhere.Count == 0, "Outbound network API used at: " + string.Join(", ", elsewhere));
+        // The allowance is for a file that exists and uses it; when the update check goes, so does the exception.
+        Assert.Contains(hits, x => x.File.Equals(UpdateCheckFile, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The update check runs only when the user presses the button: nothing but the settings page may hold the
+    /// checker, so no background job, tray action or assistant tool can start a connection.
+    /// </summary>
+    [Fact]
+    public void Only_the_settings_page_can_start_the_update_check()
+    {
+        var (root, files) = SourceFiles("*.cs", "*.razor");
+
+        var users = files
+            .Where(f => File.ReadAllText(f).Contains("IUpdateChecker", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            [
+                "src/WorkTrace.App/Components/Pages/Settings.razor",
+                "src/WorkTrace.App/Services/AppServiceCollectionExtensions.cs",
+                "src/WorkTrace.App/Services/UpdateChecker.cs",
+            ],
+            users);
+    }
+
+    /// <summary>Every address in the update check is the project's own page on GitHub.</summary>
+    [Fact]
+    public void The_update_check_knows_no_address_but_the_projects_own()
+    {
+        var (root, _) = SourceFiles("*.cs");
+
+        var addresses = Regex.Matches(File.ReadAllText(Path.Combine(root, UpdateCheckFile)), @"https?://[^\s""<>]+")
+            .Select(match => match.Value)
+            .Distinct()
+            .ToList();
+
+        Assert.NotEmpty(addresses);
+        Assert.All(addresses, address => Assert.True(
+            address.StartsWith("https://github.com/nieprzecietny/work-trace", StringComparison.Ordinal)
+            || address.StartsWith("https://api.github.com/repos/nieprzecietny/work-trace/", StringComparison.Ordinal),
+            address));
     }
 }

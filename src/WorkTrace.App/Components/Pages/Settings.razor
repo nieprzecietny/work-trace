@@ -7,6 +7,7 @@
 @inject AppMode Mode
 @inject WorkTrace.App.Hosting.DashboardEndpoint Endpoint
 @inject WorkTrace.App.Runtime.RuntimeInfo Runtime
+@inject IUpdateChecker Updates
 @inject IServiceProvider Services
 
 <PageTitle>Ustawienia – WorkTrace</PageTitle>
@@ -225,6 +226,51 @@ else if (_saved)
         <div>Rodzaj instalacji: @(Package.IsPackaged ? "pakiet ze Sklepu (MSIX)" : "instalator lub wersja przenośna")</div>
         <div>Środowisko: @System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, @System.Runtime.InteropServices.RuntimeInformation.OSDescription</div>
     </div>
+
+    <h3>Aktualizacja</h3>
+    @if (Package.IsPackaged)
+    {
+        <p class="muted">Tę wersję aktualizuje Microsoft Store.</p>
+    }
+    else
+    {
+        <div class="toolbar update">
+            <button class="btn" disabled="@_checkingUpdate" @onclick="CheckForUpdateAsync">Sprawdź, czy jest nowsza wersja</button>
+            <a class="btn" href="@ProductLinks.Downloads" target="_blank" rel="noopener noreferrer">Strona pobierania</a>
+        </div>
+        <div class="update-result" aria-live="polite">
+            @if (_checkingUpdate)
+            {
+                <span class="muted">Sprawdzam…</span>
+            }
+            else if (_update is { } update)
+            {
+                switch (update.Status)
+                {
+                    case UpdateStatus.Newer:
+                        <div class="alert alert-ok">
+                            Dostępna jest wersja <b>@update.Latest</b> (masz @ProductInfo.Current.Version).
+                            <a href="@update.DownloadUrl" target="_blank" rel="noopener noreferrer">Pobierz ze strony wydania</a>.
+                            Instalator zastępuje obecną wersję, dane zostają.
+                        </div>
+                        break;
+                    case UpdateStatus.UpToDate:
+                        <div class="alert alert-ok">Masz najnowszą wersję (@update.Latest).</div>
+                        break;
+                    case UpdateStatus.Ahead:
+                        <div class="alert alert-ok">Ta kompilacja (@ProductInfo.Current.Version) jest nowsza niż ostatnie wydanie (@update.Latest).</div>
+                        break;
+                    default:
+                        <div class="alert alert-error">Nie sprawdzono: @update.Reason Najnowszą wersję widać na stronie pobierania.</div>
+                        break;
+                }
+            }
+        </div>
+        <p class="muted small">
+            Sprawdzenie łączy się z github.com tylko po naciśnięciu przycisku i pyta wyłącznie o numer najnowszego wydania;
+            nie wysyła niczego o Tobie ani o rozliczeniach. Poza tym aplikacja nie nawiązuje żadnych połączeń.
+        </p>
+    }
 </section>
 
 @code {
@@ -234,6 +280,28 @@ else if (_saved)
     private bool _consoleTitle;
     private string? _consoleMessage;
     private bool _consoleError;
+    private bool _checkingUpdate;
+    private UpdateCheck? _update;
+
+    /// <summary>The only outbound connection the application makes, and only on this click.</summary>
+    private async Task CheckForUpdateAsync()
+    {
+        if (_checkingUpdate)
+        {
+            return;
+        }
+
+        _checkingUpdate = true;
+        _update = null;
+        try
+        {
+            _update = await Updates.CheckAsync();
+        }
+        finally
+        {
+            _checkingUpdate = false;
+        }
+    }
 
     protected override Task OnInitializedAsync()
     {

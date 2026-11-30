@@ -40,8 +40,10 @@ i zadania. Nic nie opuszcza Twojego komputera.
 WorkTrace patrzy na tytuły okien, czyli dokładnie na takie dane, które nie mogą nigdzie wypłynąć. Dlatego
 prywatność to zbiór twardych zasad, a nie opcja:
 
-- **Żadnych połączeń wychodzących.** Panel słucha wyłącznie na `127.0.0.1`, za tokenem ważnym na czas jednego
-  uruchomienia.
+- **Żadnych własnych połączeń wychodzących.** Panel słucha wyłącznie na `127.0.0.1`, za tokenem ważnym na czas
+  jednego uruchomienia. Jedyne zapytanie, jakie aplikacja potrafi wysłać, to sprawdzenie aktualizacji, które
+  uruchamiasz sam (Ustawienia → O programie): pyta GitHuba o numer najnowszego wydania i nie wysyła niczego
+  o Tobie ani o Twoich danych. Wersja ze Sklepu tej funkcji nie ma.
 - **Rzeczy prywatne nie są zapisywane w ogóle.** Okna przeglądarki w trybie prywatnym i wszystko, co pasuje do
   reguły prywatności, zostawia tylko czas w pozycji „(prywatne)”. Wbudowane listy obejmują bankowość, pocztę
   prywatną, media społecznościowe, zdrowie, randki, treści dla dorosłych i rozrywkę; widać je jako kategorie

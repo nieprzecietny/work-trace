@@ -47,7 +47,9 @@ project and task. Nothing leaves your computer.
 WorkTrace watches window titles, which is exactly the kind of data that must not wander off, so privacy is a set
 of hard rules rather than a setting:
 
-- **No outbound connections.** The dashboard listens on `127.0.0.1` only, behind a per-run token.
+- **No outbound connections of its own.** The dashboard listens on `127.0.0.1` only, behind a per-run token. The
+  one request the application can make is the update check you start yourself (Settings → About): it asks GitHub
+  for the number of the latest release and sends nothing about you or your data. The Store build does not have it.
 - **Private things are never stored.** Private browser windows and anything matching a privacy rule leave only
   a duration under "(private)". Builtin lists cover banking, personal mail, social media, health, dating, adult
   content and entertainment; you see them as categories and can switch each off.

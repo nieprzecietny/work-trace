@@ -88,6 +88,8 @@ machine trusts:
   desktop application: it reads the title of the foreground window and of other top-level windows, idle time and
   the working folder of console windows to record working time locally. It shows a tray icon and a local dashboard
   served on 127.0.0.1 only and opened in the default browser. It makes no outbound network connections."*
+  This is true of the Store package: the update check of the installer build (design section 2.1, the only
+  request the application can make) is switched off inside a package, where the Store does the updating.
 - **Testing notes for certification.** The app starts in the tray (notification area) without a window; a
   double-click on the tray icon, "Otwórz panel" in its menu, or starting the app again from Start opens the dashboard
   in the default browser. No sign-in or account is needed.

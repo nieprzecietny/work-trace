@@ -32,7 +32,14 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 
 ## 2. Privacy (hard requirements)
 
-1. The application makes no outbound network connection. The dashboard listens on 127.0.0.1 only, requires the
+1. The application makes no outbound network connection of its own. The one exception is the update check, made
+   only when the user presses "Sprawdź, czy jest nowsza wersja" (Ustawienia → O programie): one request to
+   GitHub's public API for the number of the latest release. It carries nothing about the user or the data (no
+   account, no cookie, no identifier; the user agent is the product name and version) and nothing from the
+   answer is used beyond a version number and a link under the project's own release pages. It is never made
+   in the background, in the demo, or in the Store build, which the Store updates. The link to the download
+   page next to it is an ordinary link that the user's browser opens, without a referrer.
+   The dashboard listens on 127.0.0.1 only, requires the
    token handed out by the tray icon, and validates the Host header. The token exchange redirects to the start
    page, or to one of the dashboard's own pages named in the link (a single path segment such as `/luki`); it
    never redirects anywhere else. The one way data can leave the machine is the assistant endpoint of section 7,
