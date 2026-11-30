@@ -85,6 +85,12 @@ else
 }
 
 await endpoint.ResolvePortAsync(app.Services.GetService<ISettingsStore>());
+if (endpoint.ReplacedSavedPort is not null)
+{
+    // The file log keeps the event name and nothing of the message, which is all a reader needs here.
+    app.Logger.LogWarning(new EventId(100, "SavedDashboardPortReplaced"), "The saved dashboard port cannot be listened on; a new one was picked and saved.");
+}
+
 app.Urls.Clear();
 app.Urls.Add(endpoint.BaseUrl);
 

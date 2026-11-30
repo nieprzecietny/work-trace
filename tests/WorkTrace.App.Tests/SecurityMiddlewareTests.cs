@@ -233,10 +233,48 @@ public sealed class SecurityMiddlewareTests
     public async Task Port_from_settings_is_used()
     {
         var app = new TestApp(DateTimeOffset.UtcNow);
-        await app.Settings.SaveAsync(new() { DashboardPort = 50111 });
+        var saved = DashboardEndpoint.PickFreePort();
+        await app.Settings.SaveAsync(new() { DashboardPort = saved });
         var endpoint = new DashboardEndpoint();
 
-        Assert.Equal(50111, await endpoint.ResolvePortAsync(app.Settings));
+        Assert.Equal(saved, await endpoint.ResolvePortAsync(app.Settings));
+        Assert.Null(endpoint.ReplacedSavedPort);
+        Assert.Equal(saved, (await app.Settings.GetAsync()).DashboardPort);
+    }
+
+    [Fact]
+    public async Task Saved_port_that_cannot_be_listened_on_is_replaced_and_the_new_one_is_saved()
+    {
+        // Another program holds the saved port; a port inside a range Windows reserved fails the same way.
+        using var holder = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        holder.Start();
+        var taken = ((System.Net.IPEndPoint)holder.LocalEndpoint).Port;
+        var app = new TestApp(DateTimeOffset.UtcNow);
+        await app.Settings.SaveAsync(new() { DashboardPort = taken });
+        var endpoint = new DashboardEndpoint();
+
+        var port = await endpoint.ResolvePortAsync(app.Settings);
+
+        Assert.NotEqual(taken, port);
+        Assert.True(DashboardEndpoint.CanListenOn(port));
+        Assert.Equal(taken, endpoint.ReplacedSavedPort);
+        Assert.Equal(port, (await app.Settings.GetAsync()).DashboardPort);
+        Assert.Equal($"http://127.0.0.1:{port}", endpoint.BaseUrl);
+
+        // The next start finds the new port in the settings and stays on it.
+        var next = new DashboardEndpoint();
+        Assert.Equal(port, await next.ResolvePortAsync(app.Settings));
+        Assert.Null(next.ReplacedSavedPort);
+    }
+
+    [Fact]
+    public void Free_port_comes_from_below_the_range_windows_reserves_blocks_in()
+    {
+        var port = DashboardEndpoint.PickFreePort();
+
+        // Thirty-two random tries in a range of 25 000 ports do not all hit a taken one.
+        Assert.InRange(port, DashboardEndpoint.PreferredFirstPort, DashboardEndpoint.PreferredLastPort);
+        Assert.True(DashboardEndpoint.CanListenOn(port));
     }
 
     [Fact]

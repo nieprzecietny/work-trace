@@ -58,7 +58,18 @@ public sealed class DashboardEndpoint
         path is { Length: > 0 and <= 64 } && path[0] == '/' && !path.AsSpan(1).ContainsAnyExcept(PageCharacters);
 
     /// <summary>
+    /// The port the settings held when this run could not listen on it; null otherwise. <see cref="Port"/> is then
+    /// its replacement, already saved in its place, so whatever was set up against the old address (an assistant's
+    /// MCP address) has to be pointed at the new one.
+    /// </summary>
+    public int? ReplacedSavedPort { get; private set; }
+
+    /// <summary>
     /// Fixed port when one was given; otherwise the settings value, where 0 picks a free port and saves it.
+    /// The port looks after itself: a saved one that cannot be listened on (taken by another program, or inside a
+    /// range Windows reserved at boot) is replaced by a free one, which is saved, see
+    /// <see cref="ReplacedSavedPort"/>. The tracker must start without anyone setting a port by hand, and the port
+    /// stays the same from start to start for as long as it works.
     /// Without a settings store (not wired yet) a free port is used.
     /// </summary>
     public async Task<int> ResolvePortAsync(ISettingsStore? settingsStore, CancellationToken ct = default)
@@ -77,8 +88,13 @@ public sealed class DashboardEndpoint
         var settings = await settingsStore.GetAsync(ct);
         if (settings.DashboardPort is > 0 and <= 65535)
         {
-            Port = settings.DashboardPort;
-            return Port;
+            if (CanListenOn(settings.DashboardPort))
+            {
+                Port = settings.DashboardPort;
+                return Port;
+            }
+
+            ReplacedSavedPort = settings.DashboardPort;
         }
 
         Port = PickFreePort();
@@ -86,13 +102,50 @@ public sealed class DashboardEndpoint
         return Port;
     }
 
+    // Windows takes the port of a bind to port 0 from its dynamic range (49152 and up unless reconfigured). Hyper-V
+    // and WinNAT reserve blocks of a hundred ports in that same range at every boot, different ones each time, and
+    // a bind inside a block fails with WSAEACCES. A port that is saved and reused must therefore come from below
+    // that range; the range here also stays clear of the low, well-known ports.
+    internal const int PreferredFirstPort = 20000;
+    internal const int PreferredLastPort = 44999;
+    private const int PreferredAttempts = 32;
+
+    /// <summary>
+    /// A loopback port that can be listened on now: a random one from the preferred range, or, when none of the
+    /// tries there is free, whatever the system hands out.
+    /// </summary>
     public static int PickFreePort()
     {
+        for (var attempt = 0; attempt < PreferredAttempts; attempt++)
+        {
+            var candidate = RandomNumberGenerator.GetInt32(PreferredFirstPort, PreferredLastPort + 1);
+            if (CanListenOn(candidate))
+            {
+                return candidate;
+            }
+        }
+
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         return port;
+    }
+
+    /// <summary>True when a loopback listener can be opened on the port right now.</summary>
+    public static bool CanListenOn(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Start();
+            listener.Stop();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 
     private static string RandomSecret() =>
