@@ -34,7 +34,13 @@
             @foreach (var s in view.Unknown)
             {
                 <tr class="@(_open?.SignalId == s.SignalId ? "is-open" : "")">
-                    <td class="signal-name" title="@s.Name">@s.Name @if (s.Domain is { } d) { <span class="badge">@d</span> }</td>
+                    <td class="signal-name" title="@Hint(s)">
+                        @s.Name
+                        @if (s.Address is { } address)
+                        {
+                            <div class="address">@address</div>
+                        }
+                    </td>
                     <td>@Fmt.Source(s.Source)</td>
                     <td class="num">@Fmt.Duration(s.Focused)</td>
                     <td>@Fmt.DateTime(s.LastSeenUtc, Reports.Zone)</td>
@@ -160,7 +166,13 @@
             @foreach (var s in view.Unassigned)
             {
                 <tr class="@(_open?.SignalId == s.SignalId ? "is-open" : "")">
-                    <td class="signal-name" title="@s.Name">@s.Name</td>
+                    <td class="signal-name" title="@Hint(s)">
+                        @s.Name
+                        @if (s.Address is { } address)
+                        {
+                            <div class="address">@address</div>
+                        }
+                    </td>
                     <td>@Fmt.Source(s.Source)</td>
                     <td class="num">@Fmt.Duration(s.Focused)</td>
                     <td>@Fmt.DateTime(s.LastSeenUtc, Reports.Zone)</td>
@@ -230,6 +242,9 @@ else
     });
 
     private static string GroupKey(TriageGroup g) => g.Field + "\u001f" + g.Value;
+
+    /// <summary>The cell cuts long text off, so the whole title and address are in its tooltip.</summary>
+    private static string Hint(TriageSignal s) => s.Address is { } address ? $"{s.Name}\n{address}" : s.Name;
 
     private static string DaysText(int? days) => days switch
     {

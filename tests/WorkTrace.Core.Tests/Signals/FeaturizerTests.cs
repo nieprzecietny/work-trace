@@ -89,6 +89,34 @@ public sealed class FeaturizerTests
     }
 
     [Fact]
+    public void A_tab_address_gives_a_token_for_each_of_its_first_levels()
+    {
+        var page = Stored(5, SignalSource.BrowserTab, "chrome", "All workflows", PrivacyClass.Unknown,
+            [(AttrKeys.Domain, "code.acme.example"), (AttrKeys.Path, "code.acme.example/Acme/billing/actions/runs/{id}/")]);
+        var start = Stored(6, SignalSource.BrowserTab, "chrome", "acme/billing", PrivacyClass.Unknown,
+            [(AttrKeys.Domain, "code.acme.example"), (AttrKeys.Path, "code.acme.example/Acme/billing/")]);
+
+        var tokens = featurizer.Build(page).Tokens;
+        var startTokens = featurizer.Build(start).Tokens;
+
+        Assert.Contains("path:code.acme.example/acme/billing/actions/runs/{id}/", tokens);
+        Assert.Equal(
+            ["dir:code.acme.example/acme", "dir:code.acme.example/acme/billing", "dir:code.acme.example/acme/billing/actions", "dir:code.acme.example/acme/billing/actions/runs"],
+            tokens.Where(token => token.StartsWith("dir:", StringComparison.Ordinal)));
+        Assert.Contains("billing", tokens);
+        // The start page of the repository shares a level with the pages below it.
+        Assert.Contains("dir:code.acme.example/acme/billing", startTokens);
+    }
+
+    [Fact]
+    public void A_shell_folder_is_not_taken_for_a_tab_address()
+    {
+        var signal = Stored(7, SignalSource.TerminalTab, "windowsterminal", "~/src/acme/", attributes: [(AttrKeys.Path, "~/src/acme/")]);
+
+        Assert.DoesNotContain(featurizer.Build(signal).Tokens, token => token.StartsWith("dir:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Domain_tokens_include_parent_domains()
     {
         var signal = Stored(4, SignalSource.BrowserTab, "chrome", "Board", PrivacyClass.Unknown, [(AttrKeys.Domain, "jira.eu.acme.example")]);

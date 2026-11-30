@@ -22,7 +22,7 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 | Source | Content | Notes |
 |---|---|---|
 | Window | process, title | least specific; a browser's Window signal never carries the page title |
-| BrowserTab | tab title, domain | Unknown until the domain is allow-listed, a topic rule assigns the tab or the user triages it. The address is readable only for the active tab of the foreground window; the collector remembers it per tab, and a tab whose address was never seen is not recorded |
+| BrowserTab | tab title, domain, address (domain and path) | Unknown until the domain is allow-listed, a topic rule assigns the tab or the user triages it. The address belongs to the tab's identity, so "All workflows" of two repositories are two signals, and the triage page shows it under the title. The address is readable only for the active tab of the foreground window; the collector remembers it per tab, and a tab whose address was never seen is not recorded |
 | TerminalTab | tab title, working folder | Windows Terminal tabs, console windows. Keyed by `user@host` for a remote shell, else by the folder, else by the title. The folder comes from the `cmd` process where the shell behind the title is certain (a classic console window, or a terminal with one tab), otherwise from a title written by the prompt (`D:\work\acme>`; opt-in for `cmd` in the settings, a profile line for PowerShell). A folder-keyed tab stores the folder, not the title, so the running command is never kept. Command history is not read |
 | Rdp | target host | from the mstsc title, command line, .rdp file, TCP endpoint |
 | Ssh | user@host, saved session | PuTTY windows, ssh.exe processes |
@@ -59,6 +59,12 @@ part of this specification. The storage contract is `src/WorkTrace.Data/Schema/0
 5. Command lines are never stored. Collectors pass every command line through `SecretRedactor.RedactCommandLine`
    first; the normalizer keeps only parsed host / user / session and drops the rest. Window and terminal titles
    pass through the same redactor, because a console title is often the running command line.
+   Of a browser tab's address the normalizer keeps the domain and the path, as `domain/segment/.../`. The query,
+   the fragment, credentials and the port never survive. A path segment that is a value rather than a name is
+   stored as `{id}`: a GUID, a hash, a base64 or similar token, a number of nine or more digits, coordinates, a
+   parameter list, anything the redactor masked (`SignalText.IsPathName`; the test errs towards `{id}`). So
+   `docs.acme.example/document/d/{id}/edit/` is kept and the document's identifier is not, and the pages such a
+   value tells apart share one address. Rules match the address with the field Path, the gate included.
 6. Only attribute keys in `AttrKeys.Persistable` are persisted.
 7. No code logs titles, URLs, paths, hosts or command lines, at any log level. The log file holds levels,
    categories, event ids, exception type names and stack traces; never a formatted message.
@@ -206,7 +212,8 @@ Rules that hold at every level:
 
 - Private and ignored time is not reported, not even as a duration. Unassigned time is one number.
 - A signal is named only when it is a business signal with its content intact; private, ignored, expired and
-  untriaged signals never are, even when an assignment points at a topic.
+  untriaged signals never are, even when an assignment points at a topic. Only the name is given: attributes
+  such as a tab's address, a path or a host are never returned.
 - Rules and the builtin lists are not exposed.
 - A tool whose switch is off stays listed and answers with an error that says where the switch is, so the
   assistant can tell the user instead of guessing.

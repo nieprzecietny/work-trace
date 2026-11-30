@@ -9,7 +9,11 @@ public static class AttrKeys
 
     /// <summary>Process command line, already passed through <c>SecretRedactor.RedactCommandLine</c> by the collector.</summary>
     public const string CommandLine = "cmdline";
-    /// <summary>Full URL of the active browser tab. Reduced to <see cref="Domain"/> by the normalizer.</summary>
+    /// <summary>
+    /// Full URL of the active browser tab. The normalizer keeps the <see cref="Domain"/> and the address of the
+    /// page (domain and path, in <see cref="Path"/>, with every path segment that is a value rather than a name
+    /// replaced by "{id}"); the query, the fragment and credentials never survive.
+    /// </summary>
     public const string Url = "url";
     /// <summary>Window class name. Used for normalization heuristics only.</summary>
     public const string WindowClass = "class";

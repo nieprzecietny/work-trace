@@ -22,6 +22,10 @@ public sealed record GateRuleProposal(SignalSource Source, RuleField Field, stri
 }
 
 /// <param name="Domain">Domain of a browser tab, when known (offers "cała domena to praca").</param>
+/// <param name="Address">
+/// Where a browser tab is, shown under its title because titles such as "All workflows" say little: the domain
+/// and the path the normalizer kept (values replaced by "{id}"), or the domain alone for a start page.
+/// </param>
 /// <param name="DaysLeft">Days until an Unknown signal loses its content; null for triaged signals.</param>
 public sealed record TriageSignal(
     long SignalId,
@@ -29,6 +33,7 @@ public sealed record TriageSignal(
     SignalSource Source,
     string Process,
     string? Domain,
+    string? Address,
     TimeSpan Focused,
     TimeSpan Present,
     DateTimeOffset LastSeenUtc,
@@ -165,6 +170,7 @@ public sealed class TriageService(
             s.Source,
             s.Identity.Process,
             DomainOf(s),
+            AddressOf(s),
             Focused(s.Id),
             usage.TryGetValue(s.Id, out var u) ? u.Present : TimeSpan.Zero,
             s.LastSeenUtc,
@@ -350,6 +356,19 @@ public sealed class TriageService(
 
     internal static string? DomainOf(Signal signal) =>
         signal.Attributes.TryGetValue(AttrKeys.Domain, out var d) && !string.IsNullOrWhiteSpace(d) ? d.Trim() : null;
+
+    /// <summary>The address of a browser tab without its closing slash, else its domain; null for other sources.</summary>
+    internal static string? AddressOf(Signal signal)
+    {
+        if (signal.Source != SignalSource.BrowserTab || signal.Identity.IsPlaceholder)
+        {
+            return null;
+        }
+
+        return signal.Attributes.TryGetValue(AttrKeys.Path, out var path) && !string.IsNullOrWhiteSpace(path)
+            ? path.Trim().TrimEnd('/')
+            : DomainOf(signal);
+    }
 
     internal static Dictionary<long, Disposition> UnscopedDispositions(IEnumerable<Assignment> all)
     {

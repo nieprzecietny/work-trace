@@ -201,9 +201,27 @@ public sealed class PrivacyGateTests
     [Fact]
     public void Gate_rules_never_see_the_raw_url_or_command_line()
     {
-        var policy = Policy(Gate(RuleAction.MarkPrivate, RuleField.Any, MatchType.Contains, "browse/ACME-1"));
+        var tab = Raw(SignalSource.BrowserTab, "chrome", "ACME-1 - Jira - Google Chrome",
+            (AttrKeys.Url, "https://jira.acme.example/browse/ACME-1?filter=4711#comment-9"));
 
-        Assert.Equal(PrivacyClass.Unknown, Normalize(JiraTab(), policy).Privacy);
+        foreach (var pattern in new[] { "https://", "filter=4711", "comment-9", "ACME-1?" })
+        {
+            var policy = Policy(Gate(RuleAction.MarkPrivate, RuleField.Any, MatchType.Contains, pattern));
+
+            Assert.Equal(PrivacyClass.Unknown, Normalize(tab, policy).Privacy);
+        }
+    }
+
+    [Fact]
+    public void Gate_rules_see_the_address_of_a_tab()
+    {
+        var hidden = Policy(Gate(RuleAction.MarkPrivate, RuleField.Path, MatchType.Prefix, "jira.acme.example/browse/"));
+        var work = Policy(Gate(RuleAction.MarkBusiness, RuleField.Path, MatchType.Prefix, "jira.acme.example/browse/"));
+        var elsewhere = Policy(Gate(RuleAction.MarkPrivate, RuleField.Path, MatchType.Prefix, "jira.acme.example/secure/"));
+
+        AssertPlaceholder(Normalizer.Normalize(JiraTab(), hidden), SignalSource.BrowserTab);
+        Assert.Equal(PrivacyClass.Business, Normalize(JiraTab(), work).Privacy);
+        Assert.Equal(PrivacyClass.Unknown, Normalize(JiraTab(), elsewhere).Privacy);
     }
 
     [Fact]

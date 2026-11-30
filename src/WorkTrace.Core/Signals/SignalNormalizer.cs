@@ -18,7 +18,9 @@ namespace WorkTrace.Core.Signals;
 /// Keys (<see cref="SignalKey.Key"/>, always lower-case; Process is the lower-case executable name):
 /// <list type="bullet">
 /// <item>Window: the normalized title. Browser processes: <see cref="BrowserWindowKey"/>, display name = browser name, attr app.</item>
-/// <item>BrowserTab: "{domain} | {title}", or the domain alone (untitled / URL-like title), or the title alone (no domain).</item>
+/// <item>BrowserTab: "{place} | {title}", or the place alone (untitled / URL-like title), or the title alone (no
+/// domain). The place is the address of the page (<see cref="SignalText.WebAddressOf"/>: domain and path, kept
+/// in attr path), or the domain for a start page.</item>
 /// <item>TerminalTab: "user@host" when the title shows it, else the working directory, else the title.</item>
 /// <item>Rdp: "host" ("host:port" for a non-default port), else "rdp:{.rdp file stem}".</item>
 /// <item>Ssh: "[user@]host" ("[user@]host:port" for a non-default port), else "session:{saved session}".</item>
@@ -26,7 +28,8 @@ namespace WorkTrace.Core.Signals;
 /// <item>ExplorerPath: the normalized file-system path. Vpn: the adapter name. SmbShare: "\\server\share".</item>
 /// </list>
 /// Stable values (collector attributes, command line) win over values parsed from a title, so a key does not
-/// flip when a remote shell rewrites its title. The raw command line, URL and window class never survive.
+/// flip when a remote shell rewrites its title. The raw command line and window class never survive; of a URL
+/// only the domain and, for a browser tab or a document, the path do, never the query, fragment or credentials.
 /// </summary>
 public sealed partial class SignalNormalizer : ISignalNormalizer
 {
@@ -42,7 +45,7 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
         new Dictionary<SignalSource, FrozenSet<string>>
         {
             [SignalSource.Window] = Set(AttrKeys.App),
-            [SignalSource.BrowserTab] = Set(AttrKeys.Domain, AttrKeys.App),
+            [SignalSource.BrowserTab] = Set(AttrKeys.Domain, AttrKeys.Path, AttrKeys.App),
             [SignalSource.TerminalTab] = Set(AttrKeys.User, AttrKeys.Host, AttrKeys.Path, AttrKeys.Session, AttrKeys.App, AttrKeys.Ip, AttrKeys.Port),
             [SignalSource.Rdp] = Set(AttrKeys.Host, AttrKeys.Port, AttrKeys.Ip, AttrKeys.User, AttrKeys.Session),
             [SignalSource.Ssh] = Set(AttrKeys.Host, AttrKeys.Port, AttrKeys.Ip, AttrKeys.User, AttrKeys.Session),
@@ -206,16 +209,25 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
             attrs[AttrKeys.App] = process;
         }
 
-        var domain = SignalText.DomainOf(Attr(raw, AttrKeys.Url)) ?? SignalText.NormalizeDomain(Attr(raw, AttrKeys.Domain));
+        var url = Attr(raw, AttrKeys.Url);
+        var domain = SignalText.DomainOf(url) ?? SignalText.NormalizeDomain(Attr(raw, AttrKeys.Domain));
         if (domain is not null)
         {
             attrs[AttrKeys.Domain] = domain;
         }
 
+        // Where on the site the page is. It tells apart pages that share a title ("All workflows" of two
+        // repositories), so it is part of the key; the query and the fragment are never kept.
+        var address = SignalText.WebAddressOf(url);
+        if (address is not null)
+        {
+            attrs[AttrKeys.Path] = address;
+        }
+
         var title = TitleText.StripBrowserSuffix(TitleText.Clean(raw.Title));
         if (TitleText.LooksLikeUrl(title))
         {
-            // Untitled pages show their address; never keep a path or query.
+            // Untitled pages show their address, query included: the title is dropped and the domain stands in.
             title = "";
         }
 
@@ -230,9 +242,12 @@ public sealed partial class SignalNormalizer : ISignalNormalizer
             return new Extraction(title, title, attrs);
         }
 
+        // The name of an untitled page stays the domain: names are what the assistant endpoint may return, the
+        // address is not.
+        var place = address ?? domain;
         return title.Length == 0
-            ? new Extraction(domain, domain, attrs)
-            : new Extraction($"{domain} | {title}", title, attrs);
+            ? new Extraction(place, domain, attrs)
+            : new Extraction($"{place} | {title}", title, attrs);
     }
 
     private static Extraction? TerminalTab(RawSignal raw, string process)

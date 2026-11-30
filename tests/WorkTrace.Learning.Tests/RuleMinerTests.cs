@@ -162,6 +162,31 @@ public sealed class RuleMinerTests
     }
 
     [Fact]
+    public void TabAddress_MostGeneralPureLevel_IsProposed_WhenTheDomainServesTwoTopics()
+    {
+        static SignalFeatures Page(string text, string address) =>
+            Synth.Features(SignalSource.BrowserTab, "chrome", text,
+                Synth.Attrs((AttrKeys.Domain, address[..address.IndexOf('/')]), (AttrKeys.Path, address)));
+
+        var data = new Data();
+        for (var i = 1; i <= 3; i++)
+        {
+            data.Add(Page($"Strona a{i}", $"code.acme.example/acme/billing/issues/{i}/"), Synth.Acme.TopicId);
+            data.Add(Page($"Strona b{i}", "code.acme.example/acme/billing/actions/runs/{id}/"), Synth.Acme.TopicId);
+            data.Add(Page($"Strona c{i}", $"code.acme.example/globex/portal/pull/{i}/"), Synth.Globex.TopicId);
+        }
+
+        var suggestions = _miner.Mine(data.Input());
+
+        var patterns = suggestions.Select(s => (Payload(s).Rule.Field, Payload(s).Rule.Match, Payload(s).Rule.Pattern, s.TopicId)).ToList();
+        Assert.Equal(2, patterns.Count);
+        Assert.Contains((RuleField.Path, MatchType.Prefix, "code.acme.example/acme/", (long?)Synth.Acme.TopicId), patterns);
+        Assert.Contains((RuleField.Path, MatchType.Prefix, "code.acme.example/globex/", (long?)Synth.Globex.TopicId), patterns);
+        Assert.Equal(6, Payload(suggestions.Single(s => s.TopicId == Synth.Acme.TopicId)).Support);
+        Assert.Contains("Ścieżka zaczynająca się od „code.acme.example/acme/”", suggestions.Single(s => s.TopicId == Synth.Acme.TopicId).Evidence);
+    }
+
+    [Fact]
     public void Token_AcrossSources_BecomesTextContainsRule()
     {
         var data = new Data();

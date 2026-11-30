@@ -148,16 +148,106 @@ public sealed class BrowserTabTests
     [InlineData("chrome", "(2) Messages - Acme Chat - Google Chrome", "https://chat.acme.example/c/1", "chat.acme.example", "Messages - Acme Chat")]
     [InlineData("brave", "Pull request #12 · acme/billing - Brave", "https://code.acme.example/acme/billing/pull/12", "code.acme.example", "Pull request #12 · acme/billing")]
     [InlineData("chrome", "Grafana", "https://10.20.0.5:3000/d/abc", "10.20.0.5", "Grafana")]
-    public void Tab_title_and_domain(string process, string title, string url, string domain, string display)
+    public void Tab_title_domain_and_address(string process, string title, string url, string domain, string display)
     {
         var signal = Normalize(Raw(SignalSource.BrowserTab, process, title, (AttrKeys.Url, url)));
 
+        // The address is the URL without scheme, "www.", port and query; a start page has none.
+        var path = new Uri(url).AbsolutePath.Trim('/');
+        var address = path.Length == 0 ? null : $"{domain}/{path}/";
         Assert.Equal(display, signal.DisplayName);
         Assert.Equal(domain, signal.Attr(AttrKeys.Domain));
+        Assert.Equal(address, signal.Attr(AttrKeys.Path));
         Assert.Equal(process, signal.Attr(AttrKeys.App));
-        Assert.Equal($"{domain} | {display}".ToLowerInvariant(), signal.Identity.Key);
+        Assert.Equal($"{address ?? domain} | {display}".ToLowerInvariant(), signal.Identity.Key);
         Assert.Equal(PrivacyClass.Unknown, signal.Privacy);
-        Assert.DoesNotContain(signal.Attributes.Values, value => value.Contains('/') || value.Contains('?'));
+        Assert.DoesNotContain(signal.Attributes.Values, value => value.Contains('?') || value.Contains(':'));
+    }
+
+    [Fact]
+    public void Pages_with_one_title_in_two_places_are_two_signals()
+    {
+        var billing = Normalize(Raw(SignalSource.BrowserTab, "chrome", "All workflows - Google Chrome", (AttrKeys.Url, "https://code.acme.example/acme/billing/actions")));
+        var portal = Normalize(Raw(SignalSource.BrowserTab, "chrome", "All workflows - Google Chrome", (AttrKeys.Url, "https://code.acme.example/acme/portal/actions")));
+        var again = Normalize(Raw(SignalSource.BrowserTab, "chrome", "All workflows - Google Chrome", (AttrKeys.Url, "https://code.acme.example/acme/billing/actions?query=branch%3Amain#top")));
+
+        Assert.Equal("All workflows", billing.DisplayName);
+        Assert.Equal("All workflows", portal.DisplayName);
+        Assert.NotEqual(billing.Identity, portal.Identity);
+        Assert.Equal(billing.Identity, again.Identity);
+        Assert.Equal("code.acme.example/acme/billing/actions/", billing.Attr(AttrKeys.Path));
+        Assert.Equal("code.acme.example/acme/portal/actions/", portal.Attr(AttrKeys.Path));
+    }
+
+    [Theory]
+    // Names stay: words, issue keys, versions, short numbers, file names, decoded spaces and letters.
+    [InlineData("https://code.acme.example/acme/billing/blob/main/src/Acme.Billing/Invoice.cs", "code.acme.example/acme/billing/blob/main/src/Acme.Billing/Invoice.cs/")]
+    [InlineData("https://jira.acme.example/browse/ACME-123", "jira.acme.example/browse/ACME-123/")]
+    [InlineData("https://docs.acme.example/v2.3/release-2026.11/42", "docs.acme.example/v2.3/release-2026.11/42/")]
+    [InlineData("https://share.acme.example/sites/Team/Shared%20Documents/Forms/AllItems.aspx", "share.acme.example/sites/Team/Shared Documents/Forms/AllItems.aspx/")]
+    [InlineData("https://wiki.acme.example/wiki/Krak%C3%B3w", "wiki.acme.example/wiki/Kraków/")]
+    [InlineData("https://social.acme.example/@jan/posts", "social.acme.example/@jan/posts/")]
+    [InlineData("acme.example/a//b/", "acme.example/a/b/")]
+    // Values become the placeholder and the rest of the path stays.
+    [InlineData("https://docs.acme.example/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit", "docs.acme.example/document/d/{id}/edit/")]
+    [InlineData("https://api.acme.example/orders/123e4567-e89b-12d3-a456-426614174000/lines", "api.acme.example/orders/{id}/lines/")]
+    [InlineData("https://api.acme.example/orders/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "api.acme.example/orders/{id}/")]
+    [InlineData("https://code.acme.example/acme/billing/commit/3f2a1bc94de07a65b8c1f0e2d3a4b5c6d7e8f901", "code.acme.example/acme/billing/commit/{id}/")]
+    [InlineData("https://code.acme.example/acme/billing/actions/runs/12345678901/job/98765432109", "code.acme.example/acme/billing/actions/runs/{id}/job/{id}/")]
+    [InlineData("https://files.acme.example/s/aB3dE5gH7jK9mN1pQ3rS", "files.acme.example/s/{id}/")]
+    [InlineData("https://files.acme.example/s/0ab1cd2ef3gh4ij5", "files.acme.example/s/{id}/")]
+    [InlineData("https://files.acme.example/t/SGVsbG8gV29ybGQ%3D", "files.acme.example/t/{id}/")]
+    [InlineData("https://notes.acme.example/Plan-kwartalny-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d", "notes.acme.example/{id}/")]
+    [InlineData("https://maps.acme.example/maps/place/Rynek+G%C5%82%C3%B3wny/@50.0619474,19.9368564,17z/data=!3m1!4b1", "maps.acme.example/maps/place/Rynek+Główny/{id}/{id}/")]
+    [InlineData("https://app.acme.example/reset/***", "app.acme.example/reset/{id}/")]
+    [InlineData("https://app.acme.example/a;b=c/d", "app.acme.example/{id}/d/")]
+    // Nothing to keep.
+    [InlineData("https://acme.example", null)]
+    [InlineData("https://acme.example/?q=1#frag", null)]
+    [InlineData("about:blank", null)]
+    [InlineData("file:///C:/Users/dev/report.html", null)]
+    public void Address_keeps_names_and_replaces_values(string url, string? expected)
+    {
+        Assert.Equal(expected, SignalText.WebAddressOf(url));
+    }
+
+    [Theory]
+    [InlineData("billing", true)]
+    [InlineData("ACME-123", true)]
+    [InlineData("srv-app01", true)]
+    [InlineData("user2024", true)]
+    [InlineData("iPhone15Pro", true)]
+    [InlineData("getUserByIdAndName", true)]
+    [InlineData("how-to-configure-a-reverse-proxy-for-acme", true)]
+    [InlineData("20261130", true)]
+    [InlineData("T01ABCDEF", true)]
+    [InlineData("123456789", false)]
+    [InlineData("3f2a1bc94de0", false)]
+    [InlineData("aB3dE5gH7jK9mN1p", false)]
+    [InlineData("a1b2c3defghijklm", false)]
+    [InlineData("abcdefghijklmnopqrstuvwxyzabcdef", false)]
+    [InlineData("a,b", false)]
+    [InlineData("a=b", false)]
+    [InlineData("---", false)]
+    [InlineData(" a", false)]
+    [InlineData("", false)]
+    public void Path_segment_is_a_name_or_a_value(string segment, bool name)
+    {
+        Assert.Equal(name, SignalText.IsPathName(segment));
+    }
+
+    [Fact]
+    public void A_long_address_ends_at_a_whole_segment()
+    {
+        var url = "https://acme.example/" + string.Join('/', Enumerable.Range(0, 60).Select(i => $"folder-{i:00}"));
+
+        var address = SignalText.WebAddressOf(url)!;
+
+        Assert.True(address.Length <= SignalText.MaxWebAddressLength);
+        Assert.EndsWith("/", address);
+        Assert.StartsWith("acme.example/folder-00/folder-01/", address);
+        var signal = Normalize(Raw(SignalSource.BrowserTab, "chrome", new string('t', 300), (AttrKeys.Url, url)));
+        Assert.EndsWith(signal.DisplayName.ToLowerInvariant(), signal.Identity.Key);
     }
 
     [Theory]
@@ -183,31 +273,60 @@ public sealed class BrowserTabTests
     }
 
     [Fact]
-    public void Url_path_and_query_never_survive()
+    public void Url_query_fragment_credentials_and_port_never_survive()
     {
         var signal = Normalize(Raw(
             SignalSource.BrowserTab,
             "chrome",
             "Faktura - Google Chrome",
-            (AttrKeys.Url, "https://billing.acme.example/invoices/secret-777?token=abc123&user=jan"),
-            (AttrKeys.Path, "/invoices/secret-777")));
+            (AttrKeys.Url, "https://jan:hunter2@billing.acme.example:8443/invoices/2026?token=abc123&user=nowak#pozycja-7"),
+            (AttrKeys.Path, "/collector/said/this")));
 
-        AssertNoTrace(signal, "secret-777");
+        Assert.Equal("billing.acme.example/invoices/2026/", signal.Attr(AttrKeys.Path));
         AssertNoTrace(signal, "abc123");
-        AssertNoTrace(signal, "invoices");
-        Assert.Equal(new[] { AttrKeys.App, AttrKeys.Domain }.Order(), signal.Attributes.Keys.Order());
+        AssertNoTrace(signal, "nowak");
+        AssertNoTrace(signal, "hunter2");
+        AssertNoTrace(signal, "pozycja");
+        AssertNoTrace(signal, "8443");
+        AssertNoTrace(signal, "collector");
+        Assert.Equal(new[] { AttrKeys.App, AttrKeys.Domain, AttrKeys.Path }.Order(), signal.Attributes.Keys.Order());
+    }
+
+    [Fact]
+    public void A_value_in_the_path_never_survives()
+    {
+        var signal = Normalize(Raw(
+            SignalSource.BrowserTab,
+            "chrome",
+            "Faktura - Google Chrome",
+            (AttrKeys.Url, "https://billing.acme.example/invoices/9f8e7d6c5b4a39281706f5e4d3c2b1a0/pdf")));
+
+        Assert.Equal("billing.acme.example/invoices/{id}/pdf/", signal.Attr(AttrKeys.Path));
+        Assert.Equal("billing.acme.example/invoices/{id}/pdf/ | faktura", signal.Identity.Key);
+        AssertNoTrace(signal, "9f8e7d6c");
     }
 
     [Theory]
-    [InlineData("billing.acme.example/invoices/secret-777?token=abc123 - Google Chrome")]
-    [InlineData("https://billing.acme.example/invoices/secret-777?token=abc123")]
-    public void Url_shaped_title_is_replaced_by_the_domain(string title)
+    [InlineData("billing.acme.example/invoices/2026?token=abc123 - Google Chrome")]
+    [InlineData("https://billing.acme.example/invoices/2026?token=abc123")]
+    public void Url_shaped_title_is_replaced_by_the_domain_and_the_address_keys_the_tab(string title)
     {
-        var signal = Normalize(Raw(SignalSource.BrowserTab, "chrome", title, (AttrKeys.Url, "https://billing.acme.example/invoices/secret-777?token=abc123")));
+        var signal = Normalize(Raw(SignalSource.BrowserTab, "chrome", title, (AttrKeys.Url, "https://billing.acme.example/invoices/2026?token=abc123")));
+
+        Assert.Equal("billing.acme.example", signal.DisplayName);
+        Assert.Equal("billing.acme.example/invoices/2026/", signal.Identity.Key);
+        Assert.Equal("billing.acme.example/invoices/2026/", signal.Attr(AttrKeys.Path));
+        AssertNoTrace(signal, "abc123");
+    }
+
+    [Fact]
+    public void Url_shaped_title_of_a_start_page_is_replaced_by_the_domain()
+    {
+        var signal = Normalize(Raw(SignalSource.BrowserTab, "chrome", "https://billing.acme.example/?token=abc123", (AttrKeys.Url, "https://billing.acme.example/?token=abc123")));
 
         Assert.Equal("billing.acme.example", signal.DisplayName);
         Assert.Equal("billing.acme.example", signal.Identity.Key);
-        AssertNoTrace(signal, "secret-777");
+        AssertNoTrace(signal, "abc123");
     }
 
     [Fact]

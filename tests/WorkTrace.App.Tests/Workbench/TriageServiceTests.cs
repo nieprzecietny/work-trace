@@ -283,6 +283,46 @@ public sealed class TriageServiceTests
     }
 
     [Fact]
+    public async Task A_tab_shows_where_it_is_and_a_topic_rule_on_the_address_takes_its_pages_out_of_the_queue()
+    {
+        await using var host = await CreateAsync();
+        var acme = await host.TopicAsync("acme");
+        static NormalizedSignal Page(string address, string title) => Tab("code.acme.example", title) with
+        {
+            Identity = new SignalKey(SignalSource.BrowserTab, "browser", $"{address} | {title}".ToLowerInvariant()),
+            Attributes = new Dictionary<string, string> { [AttrKeys.Domain] = "code.acme.example", [AttrKeys.Path] = address },
+        };
+        var billing = Page("code.acme.example/acme/billing/actions/", "All workflows");
+        var billingRun = Page("code.acme.example/acme/billing/actions/runs/{id}/", "Build");
+        var portal = Page("code.acme.example/acme/portal/actions/", "All workflows");
+        var start = Tab("code.acme.example", "Start");
+        await host.FocusAsync(billing, At(9, 0), At(9, 10));
+        await host.FocusAsync(billingRun, At(9, 10), At(9, 20));
+        await host.FocusAsync(portal, At(9, 20), At(9, 30));
+        await host.FocusAsync(start, At(9, 30), At(9, 40));
+
+        var before = (await host.Triage.GetAsync()).Unknown.ToDictionary(s => s.SignalId, s => s.Address);
+        Assert.Equal("code.acme.example/acme/billing/actions", before[(await host.SignalAsync(billing)).Id]);
+        Assert.Equal("code.acme.example/acme/billing/actions/runs/{id}", before[(await host.SignalAsync(billingRun)).Id]);
+        Assert.Equal("code.acme.example/acme/portal/actions", before[(await host.SignalAsync(portal)).Id]);
+        Assert.Equal("code.acme.example", before[(await host.SignalAsync(start)).Id]);
+
+        await host.Rules.CreateAsync(new Rule
+        {
+            Action = RuleAction.AssignTopic,
+            TopicId = acme.Id,
+            Field = RuleField.Path,
+            Match = MatchType.Prefix,
+            Pattern = "code.acme.example/acme/billing/",
+        });
+        await host.Refresher.RefreshAsync();
+
+        var after = (await host.Triage.GetAsync()).Unknown.Select(s => s.SignalId).Order().ToList();
+        Assert.Equal(new[] { (await host.SignalAsync(portal)).Id, (await host.SignalAsync(start)).Id }.Order(), after);
+        Assert.Equal(acme.Id, (await host.UnscopedAsync((await host.SignalAsync(billingRun)).Id))!.TopicId);
+    }
+
+    [Fact]
     public async Task Group_assignment_without_rule_only_labels()
     {
         await using var host = await CreateAsync();

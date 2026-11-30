@@ -1,5 +1,6 @@
 .triage { margin-bottom: .6rem; }
 .triage .signal-name { max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.triage .signal-name .address { overflow: hidden; text-overflow: ellipsis; font-size: .85em; color: var(--muted); }
 .triage .actions { white-space: normal; }
 .triage .actions .btn { margin: .08rem 0; }
 .triage tr.is-open td { background: #eef5fe; }

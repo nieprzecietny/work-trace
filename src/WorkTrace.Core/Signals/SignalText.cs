@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 
 namespace WorkTrace.Core.Signals;
 
@@ -11,11 +13,174 @@ public static class SignalText
     /// Lower-case host of an http(s) URL without a leading "www." and without port, path, query or credentials.
     /// A bare "host/path" without a scheme is treated as http. Other schemes (file, about, chrome, edge) yield null.
     /// </summary>
-    public static string? DomainOf(string? url)
+    public static string? DomainOf(string? url) => TryParseWebUrl(url, out var uri) ? DomainOf(uri) : null;
+
+    /// <summary>A web address is cut so that it, " | " and a full title still fit a signal key.</summary>
+    public const int MaxWebAddressLength = 300;
+
+    /// <summary>A path segment longer than this is not a name.</summary>
+    public const int MaxPathNameLength = 80;
+
+    /// <summary>Stands in a web address for a path segment that is a value rather than a name.</summary>
+    public const string PathValuePlaceholder = "{id}";
+
+    /// <summary>
+    /// Where on a site an http(s) page is: the <see cref="DomainOf(string?)">domain</see> followed by the path,
+    /// every segment closed by '/' ("code.acme.example/acme/billing/pulls/"), so a prefix that ends with '/' matches
+    /// whole segments only. Segments are percent-decoded and keep their case. The query, the fragment, credentials
+    /// and the port are dropped. A segment that is not a name (<see cref="IsPathName"/>) is replaced by
+    /// <see cref="PathValuePlaceholder"/>, so identifiers, tokens and coordinates never reach storage and the
+    /// pages they tell apart share one address: "docs.acme.example/document/d/{id}/edit/". The address ends
+    /// before it would exceed <see cref="MaxWebAddressLength"/>. Null without a domain or without a path: the
+    /// domain alone says where a start page is.
+    /// </summary>
+    public static string? WebAddressOf(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url))
+        if (!TryParseWebUrl(url, out var uri) || DomainOf(uri) is not { } domain)
         {
             return null;
+        }
+
+        var address = new StringBuilder(domain).Append('/');
+        var start = address.Length;
+        foreach (var escaped in uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var decoded = Uri.UnescapeDataString(escaped);
+            var segment = IsPathName(decoded) ? decoded : PathValuePlaceholder;
+            if (address.Length + segment.Length + 1 > MaxWebAddressLength)
+            {
+                break;
+            }
+
+            address.Append(segment).Append('/');
+        }
+
+        return address.Length == start ? null : address.ToString();
+    }
+
+    /// <summary>
+    /// True for a path segment that reads as a name ("billing", "ACME-123", "Shared Documents", "v2.3", "42"):
+    /// 1 to <see cref="MaxPathNameLength"/> letters, digits and <c>- _ . ~ @ + ( ) ' :</c> or inner spaces, with
+    /// at least one letter or digit, and nothing in it that looks like a generated value. False for
+    /// <list type="bullet">
+    /// <item>anything with other characters: coordinates ("@52.23,21.01,17z"), parameter lists ("a;b=c"),
+    /// padded base64, text the redactor masked;</item>
+    /// <item>a GUID, with or without dashes;</item>
+    /// <item>a run of letters and digits that is 32 or more characters long, is 9 or more digits, is 12 or more
+    /// hexadecimal digits of both kinds, or is 16 or more characters with lower case, upper case and digits
+    /// together or with three separate groups of digits (hashes, base64 and similar tokens, long numbers).</item>
+    /// </list>
+    /// The test errs towards "not a name": a real name taken for a value only loses its place in the address.
+    /// </summary>
+    public static bool IsPathName(string? segment)
+    {
+        if (string.IsNullOrEmpty(segment) || segment.Length > MaxPathNameLength
+            || char.IsWhiteSpace(segment[0]) || char.IsWhiteSpace(segment[^1]))
+        {
+            return false;
+        }
+
+        var named = false;
+        var runStart = -1;
+        for (var i = 0; i <= segment.Length; i++)
+        {
+            var inRun = i < segment.Length && char.IsLetterOrDigit(segment[i]);
+            if (inRun)
+            {
+                named = true;
+                if (runStart < 0)
+                {
+                    runStart = i;
+                }
+
+                continue;
+            }
+
+            if (runStart >= 0)
+            {
+                if (IsGeneratedRun(segment.AsSpan(runStart, i - runStart)))
+                {
+                    return false;
+                }
+
+                runStart = -1;
+            }
+
+            if (i < segment.Length && segment[i] != ' ' && !"-_.~@+()':".Contains(segment[i]))
+            {
+                return false;
+            }
+        }
+
+        return named && !IsGuid(segment);
+    }
+
+    /// <summary>"8-4-4-4-12" hexadecimal digits; the form without dashes is one run of 32 and fails as such.</summary>
+    private static bool IsGuid(string segment)
+    {
+        if (segment.Length != 36)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < segment.Length; i++)
+        {
+            var dash = i is 8 or 13 or 18 or 23;
+            if (dash ? segment[i] != '-' : !char.IsAsciiHexDigit(segment[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>A run of letters and digits that a program made up rather than a person (see <see cref="IsPathName"/>).</summary>
+    private static bool IsGeneratedRun(ReadOnlySpan<char> run)
+    {
+        if (run.Length >= 32)
+        {
+            return true;
+        }
+
+        bool lower = false, upper = false, digit = false, hex = true, previousDigit = false;
+        var digitGroups = 0;
+        foreach (var ch in run)
+        {
+            var isDigit = char.IsDigit(ch);
+            if (isDigit && !previousDigit)
+            {
+                digitGroups++;
+            }
+
+            previousDigit = isDigit;
+            digit |= isDigit;
+            lower |= char.IsLower(ch);
+            upper |= char.IsUpper(ch);
+            hex &= char.IsAsciiHexDigit(ch);
+        }
+
+        var letter = lower || upper;
+        if (!letter)
+        {
+            return run.Length >= 9;
+        }
+
+        if (hex && digit && run.Length >= 12)
+        {
+            return true;
+        }
+
+        return run.Length >= 16 && ((lower && upper && digit) || digitGroups >= 3);
+    }
+
+    /// <summary>Parses an http(s) URL; a bare "host/path" without a scheme is treated as http.</summary>
+    private static bool TryParseWebUrl(string? url, [NotNullWhen(true)] out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
         }
 
         var text = url.Trim();
@@ -23,18 +188,24 @@ public static class SignalText
         {
             if (HasOpaqueScheme(text))
             {
-                return null; // about:blank, mailto:x, javascript:...
+                return false; // about:blank, mailto:x, javascript:...
             }
 
             text = "http://" + text;
         }
 
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
         {
-            return null;
+            return false;
         }
 
+        uri = parsed;
+        return true;
+    }
+
+    private static string? DomainOf(Uri uri)
+    {
         string host;
         try
         {

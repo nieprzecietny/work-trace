@@ -20,7 +20,8 @@ namespace WorkTrace.Core.Signals;
 /// <c>adapter:acme_vpn</c>, <c>app:excel</c>, <c>file:budget.xlsx</c>, <c>ext:xlsx</c>.</item>
 /// <item>Derived keys: <c>domain:{parent}</c> for each parent domain with at least two labels
 /// (<c>domain:acme.example</c> for <c>jira.acme.example</c>) and <c>dir:{ancestor}</c> for the first four
-/// ancestor directories of a file-system path (<c>dir:c:\clients</c>, <c>dir:c:\clients\acme</c>).</item>
+/// ancestor directories of a file-system path (<c>dir:c:\clients</c>, <c>dir:c:\clients\acme</c>) or the first
+/// four levels of a browser tab's address (<c>dir:code.acme.example/acme</c>, <c>dir:code.acme.example/acme/billing</c>).</item>
 /// </list>
 /// Prefixed values are lower-case with every run of whitespace replaced by a single '_', so a token never
 /// contains a space. Context tokens are passed through lower-cased and de-duplicated.
@@ -145,6 +146,7 @@ public sealed class SignalFeaturizer : ISignalFeaturizer
     private static IEnumerable<string> AncestorDirectories(string path)
     {
         var separator = path.Contains('\\') ? '\\' : '/';
+        var levels = false;
         string prefix;
         string rest;
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
@@ -169,6 +171,15 @@ public sealed class SignalFeaturizer : ISignalFeaturizer
             rest = path[(path.IndexOf(uri.Host, StringComparison.OrdinalIgnoreCase) + uri.Host.Length)..].TrimStart('/');
             separator = '/';
         }
+        else if (separator == '/' && path.EndsWith('/') && char.IsLetterOrDigit(path[0]))
+        {
+            // The address of a browser tab ("code.acme.example/acme/billing/"): every segment is a level, the
+            // last one included, so the start page of a repository shares a token with the pages below it.
+            var slash = path.IndexOf('/');
+            prefix = path[..slash];
+            rest = path[(slash + 1)..];
+            levels = true;
+        }
         else
         {
             yield break;
@@ -177,7 +188,8 @@ public sealed class SignalFeaturizer : ISignalFeaturizer
         var segments = rest.Split(separator, StringSplitOptions.RemoveEmptyEntries);
         var current = prefix;
         // The last segment is the file / the folder itself: only its ancestors become dir: tokens.
-        for (var i = 0; i < segments.Length - 1 && i < MaxDirDepth; i++)
+        var count = levels ? segments.Length : segments.Length - 1;
+        for (var i = 0; i < count && i < MaxDirDepth; i++)
         {
             current = current + separator + segments[i];
             yield return current;

@@ -58,6 +58,10 @@ public class WorkbenchTests(DemoApp app)
         var row = page.Locator("table.triage tbody tr").Filter(new LocatorFilterOptions { HasText = "news.example" });
         await Assertions.Expect(row).ToHaveCountAsync(1);
 
+        // Under the title: where the tab is, with the article's identifier replaced.
+        await Assertions.Expect(row.Locator(".address")).ToHaveTextAsync("news.example/kraj/artykul/{id}");
+        await DemoApp.ScreenshotAsync(page, "do-oznaczenia-adres");
+
         await row.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Prywatne…" }).ClickAsync();
         var panel = page.Locator("tr.panel");
         await Assertions.Expect(panel.Locator("input[type=checkbox]")).ToBeCheckedAsync();

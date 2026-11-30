@@ -167,8 +167,8 @@ public static class DemoSeeder
                 (AttrKeys.Host, "srv-app01.acme.example"));
             var sSshFw = S(SignalSource.Ssh, "putty", "admin@fw01.acme.example", "admin@fw01.acme.example", PrivacyClass.Business,
                 (AttrKeys.Host, "fw01.acme.example"), (AttrKeys.User, "admin"));
-            var sJira = S(SignalSource.BrowserTab, "chrome", "jira.acme.example | acme-142 wymiana przełączników", "ACME-142 Wymiana przełączników", PrivacyClass.Business,
-                (AttrKeys.Domain, "jira.acme.example"), (AttrKeys.App, "chrome"));
+            var sJira = S(SignalSource.BrowserTab, "chrome", "jira.acme.example/browse/acme-142/ | acme-142 wymiana przełączników", "ACME-142 Wymiana przełączników", PrivacyClass.Business,
+                (AttrKeys.Domain, "jira.acme.example"), (AttrKeys.Path, "jira.acme.example/browse/ACME-142/"), (AttrKeys.App, "chrome"));
             var sVpn = S(SignalSource.Vpn, "", "acme-vpn", "VPN acme-vpn", PrivacyClass.Business, (AttrKeys.Adapter, "acme-vpn"));
             var sShare = S(SignalSource.SmbShare, "", @"\\fs01.acme.example\projekty", @"\\fs01.acme.example\projekty", PrivacyClass.Business,
                 (AttrKeys.Share, @"\\fs01.acme.example\projekty"));
@@ -180,14 +180,14 @@ public static class DemoSeeder
                 (AttrKeys.App, "kicad"));
             var sXlsGlx = S(SignalSource.OfficeDoc, "excel", @"d:\klienci\globex\raporty\raport-2026-11.xlsx", "raport-2026-11.xlsx", PrivacyClass.Business,
                 (AttrKeys.Path, @"D:\Klienci\globex\raporty\raport-2026-11.xlsx"), (AttrKeys.File, "raport-2026-11.xlsx"), (AttrKeys.Ext, "xlsx"));
-            var sPortal = S(SignalSource.BrowserTab, "msedge", "portal.initech.example | zamówienia", "Zamówienia – portal initech", PrivacyClass.Business,
-                (AttrKeys.Domain, "portal.initech.example"), (AttrKeys.App, "msedge"));
+            var sPortal = S(SignalSource.BrowserTab, "msedge", "portal.initech.example/zamowienia/lista/ | zamówienia", "Zamówienia – portal initech", PrivacyClass.Business,
+                (AttrKeys.Domain, "portal.initech.example"), (AttrKeys.Path, "portal.initech.example/zamowienia/lista/"), (AttrKeys.App, "msedge"));
             var sXlsIni = S(SignalSource.OfficeDoc, "excel", @"d:\klienci\initech\erp\migracja-dane.xlsx", "migracja-dane.xlsx", PrivacyClass.Business,
                 (AttrKeys.Path, @"D:\Klienci\initech\erp\migracja-dane.xlsx"), (AttrKeys.File, "migracja-dane.xlsx"), (AttrKeys.Ext, "xlsx"));
             var sMail = S(SignalSource.Window, "outlook", "poczta – outlook", "Poczta – Outlook", PrivacyClass.Business, (AttrKeys.App, "outlook"));
             var sTerm = S(SignalSource.TerminalTab, "windowsterminal", "powershell", "PowerShell", PrivacyClass.Business);
-            var sNews = S(SignalSource.BrowserTab, "chrome", "news.example | wiadomości", "Wiadomości – news.example", PrivacyClass.Unknown,
-                (AttrKeys.Domain, "news.example"));
+            var sNews = S(SignalSource.BrowserTab, "chrome", "news.example/kraj/artykul/{id}/ | wiadomości", "Wiadomości – news.example", PrivacyClass.Unknown,
+                (AttrKeys.Domain, "news.example"), (AttrKeys.Path, "news.example/kraj/artykul/{id}/"));
             var sNotes = S(SignalSource.Window, "notepad", "notatki.txt – notatnik", "notatki.txt – Notatnik", PrivacyClass.Unknown);
             var sPriv = Private();
             var sPlayer = S(SignalSource.Window, "mediaplayer", "odtwarzacz", "Odtwarzacz", PrivacyClass.Ignored);
