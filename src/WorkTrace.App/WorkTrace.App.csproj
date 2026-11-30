@@ -33,6 +33,14 @@
     <InternalsVisibleTo Include="WorkTrace.App.Tests" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(BuildNumber)' != ''">
+    <!--
+      The build number shown under "O programie" next to the version (Services/ProductInfo.cs). It is the run
+      number of the release workflow, passed by packaging/common.ps1; any other build has none and says so.
+    -->
+    <AssemblyMetadata Include="BuildNumber" Value="$(BuildNumber)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />

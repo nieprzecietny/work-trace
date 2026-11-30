@@ -12,6 +12,13 @@ Versions come from git tags, not from a file: a release is numbered by the relea
 local build is labelled with the latest release tag, or with `<Version>` from `Directory.Build.props` when git
 knows no tag. `0.1.4` gives the MSIX version `0.1.4.0`; the Store reserves the fourth part, so it is always `0`.
 
+The application says which build it is: the version and the build number at the foot of the dashboard's
+navigation and in the tray menu, and with the commit under Ustawienia → O programie. The version and the commit
+come from the assembly (`-p:Version`, and the commit the SDK appends). The build number is the run number of the
+workflow that built the package: `packaging/common.ps1` passes `GITHUB_RUN_NUMBER` to the build as `BuildNumber`.
+A build made anywhere else has no number and says "kompilacja lokalna". The publish step fails when the
+assembly does not carry the version the package is numbered with.
+
 Requirements: the .NET SDK from `global.json` and access to nuget.org. No Visual Studio and no installed Windows SDK:
 `makeappx`, `makepri` and `signtool` come from the NuGet package `Microsoft.Windows.SDK.BuildTools`, the Inno Setup
 compiler from `Tools.InnoSetup`. Both are restored into `.artifacts/tools/` (git-ignored); versions are pinned in

@@ -381,6 +381,8 @@ public sealed class TrayHost(
         }
 
         menu.Items.Add(new WinForms.ToolStripSeparator());
+        // Which build is running, without opening the dashboard.
+        menu.Items.Add(new WinForms.ToolStripMenuItem($"Wersja {ProductInfo.Current.Summary}") { Enabled = false });
         menu.Items.Add("Zakończ", null, (_, _) => lifetime.StopApplication());
     }
 

@@ -137,6 +137,32 @@ public class ConfigurationTests(DemoApp app)
     }
 
     [Fact]
+    public async Task The_version_and_the_build_are_shown_on_every_page_and_in_full_in_the_settings()
+    {
+        var page = await app.NewPageAsync();
+        await app.GotoAsync(page, "/");
+
+        // At the foot of the navigation, on every page.
+        var foot = page.Locator(".sidebar .nav-about");
+        await Assertions.Expect(foot).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"wersja \d+\.\d+\.\d+"));
+        await Assertions.Expect(foot).ToContainTextAsync("kompilacja");
+
+        await app.GotoAsync(page, "/ustawienia");
+        var about = page.Locator("section.about");
+        await about.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(about.Locator("h2")).ToHaveTextAsync("O programie");
+        await Assertions.Expect(about).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"Wersja: \d+\.\d+\.\d+"));
+        await Assertions.Expect(about).ToContainTextAsync("Kompilacja:");
+        await Assertions.Expect(about).ToContainTextAsync("Środowisko: .NET");
+        // The foot and the section say the same version.
+        var version = System.Text.RegularExpressions.Regex.Match(await foot.InnerTextAsync(), @"\d+\.\d+\.\d+").Value;
+        await Assertions.Expect(about).ToContainTextAsync("Wersja: " + version);
+        await about.ScreenshotAsync(new LocatorScreenshotOptions { Path = Path.Combine(DemoApp.ScreenshotDirectory, "ustawienia-o-programie.png") });
+        await DemoApp.ScreenshotAsync(page, "o-programie-stopka");
+        await DemoApp.AssertNoErrorUiAsync(page);
+    }
+
+    [Fact]
     public async Task The_console_folder_switch_applies_at_once_and_shows_the_powershell_snippet()
     {
         var page = await app.NewPageAsync();

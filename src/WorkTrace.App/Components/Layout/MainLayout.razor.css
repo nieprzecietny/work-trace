@@ -18,3 +18,14 @@
         right: 0.75rem;
         top: 0.5rem;
     }
+
+/* Version and build number at the foot of the navigation. */
+.nav-about {
+    margin-top: auto;
+    position: sticky;
+    bottom: 0;
+    padding: .9rem 1rem .25rem;
+    font-size: .78rem;
+    line-height: 1.35;
+    color: #8b949e;
+}

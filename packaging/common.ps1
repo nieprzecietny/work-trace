@@ -104,13 +104,18 @@ function Publish-WorkTrace {
     New-Item -ItemType Directory -Force $out | Out-Null
 
     $project = Join-Path $script:RepoRoot 'src\WorkTrace.App\WorkTrace.App.csproj'
-    Invoke-Native 'dotnet' @(
+    $arguments = @(
         'publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true', '-o', $out,
         '--nologo', '-v', 'q',
         "-p:Version=$Version",
         # No IIS web.config next to a desktop exe, no symbol files in the package.
         '-p:IsTransformWebConfigDisabled=true', '-p:DebugType=None', '-p:DebugSymbols=false'
-    ) (Join-Path $script:Artifacts "publish\$rid.log")
+    )
+    # The build number the application shows next to its version ("O programie") is the run number of the
+    # workflow that builds the package. A package built by hand has none and says "kompilacja lokalna".
+    $buildNumber = "$env:GITHUB_RUN_NUMBER"
+    if ($buildNumber -match '^\d+$') { $arguments += "-p:BuildNumber=$buildNumber" }
+    Invoke-Native 'dotnet' $arguments (Join-Path $script:Artifacts "publish\$rid.log")
 
     # The dashboard is interactive only with blazor.web.js (see the OutputType comment in the App project).
     $script = Join-Path $out 'wwwroot\_framework\blazor.web.js'
@@ -130,6 +135,12 @@ function Publish-WorkTrace {
 
     # Native SQLite must be next to the exe for a RID-specific publish.
     if (-not (Test-Path (Join-Path $out 'e_sqlite3.dll'))) { throw 'Publish is missing e_sqlite3.dll.' }
+
+    # "O programie" reads the version from the application assembly: it must be the number of this package.
+    $product = "$((Get-Item (Join-Path $out 'WorkTrace.App.dll')).VersionInfo.ProductVersion)"
+    if ($product -ne $Version -and -not $product.StartsWith("$Version+")) {
+        throw "WorkTrace.App.dll says version '$product'; expected $Version."
+    }
     return $out
 }
 

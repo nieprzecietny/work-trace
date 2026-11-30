@@ -17,6 +17,7 @@
         <NavLink href="raporty">Raporty</NavLink>
         <div class="nav-sep"></div>
         <NavLink href="ustawienia">Ustawienia</NavLink>
+        <div class="nav-about" title="@About">wersja @ProductInfo.Current.Version<br />@ProductInfo.Current.BuildText</div>
     </nav>
     <div class="main">
         <StatusBar />
@@ -33,6 +34,11 @@
 </div>
 
 @code {
+    /// <summary>Tooltip of the version line at the foot of the navigation; the details are under Ustawienia → O programie.</summary>
+    private static string About => ProductInfo.Current.Commit is { } commit
+        ? $"WorkTrace {ProductInfo.Current.Summary}, commit {commit}"
+        : $"WorkTrace {ProductInfo.Current.Summary}";
+
     private NavCounts _counts = NavCounts.Empty;
     private IAppControl? _control;
     private IWorkbenchCounters? _counters;

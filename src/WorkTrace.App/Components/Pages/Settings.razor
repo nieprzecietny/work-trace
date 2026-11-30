@@ -203,6 +203,30 @@ else if (_saved)
     }
 </section>
 
+<section class="card about" id="o-programie">
+    <h2>O programie</h2>
+    <div class="diagnostics-list">
+        <div>Wersja: <b>@ProductInfo.Current.Version</b></div>
+        <div>
+            Kompilacja:
+            @if (ProductInfo.Current.Build is { } build)
+            {
+                <b>@build</b>
+            }
+            else
+            {
+                <span>lokalna <span class="muted small note">(zbudowana poza procesem wydania, bez numeru)</span></span>
+            }
+        </div>
+        @if (ProductInfo.Current.Commit is { } commit)
+        {
+            <div>Commit: <code>@commit</code></div>
+        }
+        <div>Rodzaj instalacji: @(Package.IsPackaged ? "pakiet ze Sklepu (MSIX)" : "instalator lub wersja przenośna")</div>
+        <div>Środowisko: @System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, @System.Runtime.InteropServices.RuntimeInformation.OSDescription</div>
+    </div>
+</section>
+
 @code {
     private SettingsForm? _form;
     private IReadOnlyList<string> _errors = [];
